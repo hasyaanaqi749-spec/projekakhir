@@ -11,6 +11,8 @@ import {
   Armchair,
   ArrowRight,
   Trash2,
+  Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface KursiItem {
@@ -96,6 +98,10 @@ function PesanContent() {
     | 'EKSEKUTIF'
     | 'BISNIS'
     | 'EKONOMI';
+  const targetPenumpang = Math.min(
+    4,
+    Math.max(1, Number(searchParams.get('penumpang')) || 1)
+  );
 
   const [jadwal, setJadwal] = useState<JadwalDetail | null>(null);
   const [gerbongList, setGerbongList] = useState<GerbongItem[]>([]);
@@ -331,6 +337,41 @@ function PesanContent() {
     });
   };
 
+  const handleAutoSelectSeats = () => {
+    setErrorMsg(null);
+    const orderedGerbong = activeGerbong
+      ? [activeGerbong, ...gerbongFiltered.filter((g) => g.id !== activeGerbong.id)]
+      : gerbongFiltered;
+
+    const selectedIds = new Set(passengers.map((p) => p.kursiId));
+    const additions: PassengerForm[] = [];
+
+    for (const g of orderedGerbong) {
+      for (const k of g.kursi) {
+        if (passengers.length + additions.length >= targetPenumpang) break;
+        const booked = Boolean(k.isBooked ?? k.terisi);
+        if (booked || selectedIds.has(k.id)) continue;
+
+        selectedIds.add(k.id);
+        const isFirst = passengers.length === 0 && additions.length === 0;
+        additions.push({
+          kursiId: k.id,
+          labelKursi: `${g.namaGerbong} \u2022 ${k.nomorKursi}`,
+          penumpangNama: isFirst && accountName ? accountName : '',
+          penumpangIdentitas: '',
+        });
+      }
+      if (passengers.length + additions.length >= targetPenumpang) break;
+    }
+
+    if (additions.length === 0) {
+      setErrorMsg('Tidak ada kursi kosong tambahan pada kelas ini.');
+      return;
+    }
+
+    setPassengers((prev) => [...prev, ...additions]);
+  };
+
   const updatePassengerField = (
     kursiId: string,
     field: 'penumpangNama' | 'penumpangIdentitas',
@@ -350,7 +391,7 @@ function PesanContent() {
   };
 
   const loginRedirectUrl = `/login?redirect=${encodeURIComponent(
-    `/pesan?jadwalId=${jadwalId}&kelas=${selectedKelas}`
+    `/pesan?jadwalId=${jadwalId}&kelas=${selectedKelas}&penumpang=${targetPenumpang}`
   )}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -458,9 +499,25 @@ function PesanContent() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      {/* Booking Stepper 4 Tahap ala Access by KAI */}
+      <div className="grid grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 text-[11px] font-bold sm:text-xs">
+        <div className="flex items-center justify-center rounded-xl bg-emerald-500/15 px-2 py-2 text-emerald-400">
+          <span>1. Pilih Kereta</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl bg-amber-500 px-2 py-2 text-slate-950">
+          <span>2. Data &amp; Kursi</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl bg-slate-950/80 px-2 py-2 text-slate-400">
+          <span>3. Pembayaran</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl bg-slate-950/80 px-2 py-2 text-slate-400">
+          <span>4. E-Tiket</span>
+        </div>
+      </div>
+
       {/* Header Ringkasan Jadwal */}
-      <div className="mb-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-4 sm:p-6">
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -470,7 +527,7 @@ function PesanContent() {
               <h1 className="text-xl font-extrabold text-white sm:text-2xl">
                 {jadwal.kereta.namaKereta}
               </h1>
-              <span className="rounded-md bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-400">
+              <span className="rounded-md bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-400">
                 {jadwal.kereta.kodeKereta}
               </span>
             </div>
@@ -485,6 +542,10 @@ function PesanContent() {
                 {formatWibDate(jadwal.waktuBerangkat)} {'\u2022'}{' '}
                 {formatWibTime(jadwal.waktuBerangkat)} {'\u2013'}{' '}
                 {formatWibTime(jadwal.waktuTiba)} WIB
+              </span>
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Kunci Kursi Otomatis 15 Menit
               </span>
             </div>
           </div>
@@ -507,11 +568,23 @@ function PesanContent() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-bold text-white sm:text-lg">
               <Armchair className="h-4 w-4 text-amber-400" />
-              <span>1. Pilih Kelas & Kursi</span>
+              <span>1. Pilih Kelas &amp; Kursi</span>
             </h2>
-            <span className="rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
-              Dipilih: {passengers.length} / 4 kursi
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {passengers.length < targetPenumpang && gerbongFiltered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAutoSelectSeats}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/25"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>Pilih Cepat ({targetPenumpang} Kursi)</span>
+                </button>
+              )}
+              <span className="rounded-lg bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                Terpilih: {passengers.length} / {targetPenumpang > 1 ? `${targetPenumpang} target` : '4 maks'}
+              </span>
+            </div>
           </div>
           <p className="mt-1 text-xs text-slate-400">
             Ketuk 1 sampai 4 kursi untuk menambah penumpang otomatis (1 kursi = 1 penumpang).
@@ -704,7 +777,7 @@ function PesanContent() {
               <span>2. Data Penumpang ({passengers.length}/4)</span>
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Isi nama lengkap dan NIK sesuai KTP/Paspor. Untuk menambah penumpang (2/4 s.d. 4/4), ketuk kursi lain di sebelah kiri.
+              Isi nama lengkap dan NIK sesuai KTP/Paspor asli untuk verifikasi petugas saat boarding.
             </p>
 
             {isLoggedIn === false && (
@@ -725,7 +798,7 @@ function PesanContent() {
 
             {passengers.length === 0 ? (
               <div className="mt-4 rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-                Ketuk kursi yang tersedia di sebelah untuk menambahkan penumpang.
+                Ketuk kursi yang tersedia atau tekan &ldquo;Pilih Cepat&rdquo; di sebelah kiri.
               </div>
             ) : (
               <div className="mt-4 space-y-4">
@@ -770,7 +843,7 @@ function PesanContent() {
                       <input
                         type="text"
                         required
-                        placeholder="NIK / Nomor Identitas (min. 10 digit)"
+                        placeholder="NIK 16 Digit / No. Paspor (min. 10 karakter)"
                         value={p.penumpangIdentitas}
                         onChange={(e) =>
                           updatePassengerField(
@@ -779,7 +852,7 @@ function PesanContent() {
                             e.target.value
                           )
                         }
-                        className="min-h-[42px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-white placeholder-slate-500 outline-none focus:border-amber-500 sm:text-sm"
+                        className="min-h-[42px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 font-mono text-base text-white placeholder-slate-500 outline-none focus:border-amber-500 sm:text-sm"
                       />
                     </div>
                   </div>
@@ -789,11 +862,21 @@ function PesanContent() {
           </div>
 
           <div className="mt-6 border-t border-slate-800 pt-4">
+            {hargaSatuan > 0 && passengers.length > 0 && (
+              <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+                <span>
+                  {passengers.length} Kursi {'\u00D7'} {formatRupiah(hargaSatuan)}
+                </span>
+                <span className="font-mono text-slate-200">
+                  {formatRupiah(hargaSatuan * passengers.length)}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-400">
                 Total ({passengers.length} tiket)
               </span>
-              <span className="text-xl font-extrabold text-amber-400">
+              <span className="font-mono text-xl font-extrabold text-amber-400">
                 {hargaSatuan > 0
                   ? formatRupiah(hargaSatuan * passengers.length)
                   : 'Dihitung saat checkout'}
