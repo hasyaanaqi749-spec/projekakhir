@@ -1,13 +1,29 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireRole } from '@/lib/auth';
 
-// 1. GET: Cek / Verifikasi Tiket Sebelum Boarding (Bisa lewat query ?kodeBooking=...)
+// 1. GET: Cek / Verifikasi Tiket Sebelum Boarding (Khusus PETUGAS / ADMIN)
 export async function GET(request: Request) {
+  try {
+    await requireRole(['PETUGAS', 'ADMIN']);
+  } catch (authErr) {
+    const msg = authErr instanceof Error ? authErr.message : '';
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          msg === 'FORBIDDEN'
+            ? 'Akses ditolak. Khusus Petugas atau Admin.'
+            : 'Silakan login sebagai Petugas atau Admin.',
+      },
+      { status: msg === 'FORBIDDEN' ? 403 : 401 }
+    );
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const kodeBooking = searchParams.get('kodeBooking');
 
-    // Jika tidak ada parameter kodeBooking, tampilkan daftar tiket yang sudah LUNAS (PAID)
     if (!kodeBooking) {
       const listTiket = await prisma.pemesanan.findMany({
         where: {
@@ -51,7 +67,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, data: listTiket });
     }
 
-    // Jika ada kodeBooking, cari tiket spesifik
     const cleanKode = kodeBooking.trim().toUpperCase();
     const booking = await prisma.pemesanan.findUnique({
       where: {
@@ -96,7 +111,6 @@ export async function GET(request: Request) {
       );
     }
 
-    // Cek status pembayaran
     if (booking.statusPembayaran !== 'PAID') {
       return NextResponse.json(
         {
@@ -113,17 +127,36 @@ export async function GET(request: Request) {
       message: 'Tiket valid dan siap untuk proses boarding.',
       data: booking,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error checking boarding ticket:', error);
     return NextResponse.json(
-      { success: false, message: error.message },
+      {
+        success: false,
+        message: error instanceof Error ? error.message : 'Gagal memeriksa data boarding.',
+      },
       { status: 500 }
     );
   }
 }
 
-// 2. POST: Eksekusi Boarding (Mengubah Status Tiket Menjadi BOARDED)
+// 2. POST: Eksekusi Boarding (Khusus PETUGAS / ADMIN)
 export async function POST(request: Request) {
+  try {
+    await requireRole(['PETUGAS', 'ADMIN']);
+  } catch (authErr) {
+    const msg = authErr instanceof Error ? authErr.message : '';
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          msg === 'FORBIDDEN'
+            ? 'Akses ditolak. Khusus Petugas atau Admin.'
+            : 'Silakan login sebagai Petugas atau Admin.',
+      },
+      { status: msg === 'FORBIDDEN' ? 403 : 401 }
+    );
+  }
+
   try {
     const body = await request.json();
     const kodeBooking = body.kodeBooking ? String(body.kodeBooking).trim().toUpperCase() : '';
@@ -135,7 +168,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Cari pemesanan di database
     const booking = await prisma.pemesanan.findUnique({
       where: {
         kodeBooking,
@@ -179,7 +211,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Validasi Pembayaran
     if (booking.statusPembayaran !== 'PAID') {
       return NextResponse.json(
         {
@@ -190,9 +221,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Cek apakah seluruh penumpang pada tiket ini sudah pernah di-boarding
-    const semuaSudahBoarding = booking.detailTiket.length > 0 &&
-      booking.detailTiket.every((t: any) => t.statusTiket === 'BOARDED');
+    const semuaSudahBoarding =
+      booking.detailTiket.length > 0 &&
+      booking.detailTiket.every((t) => t.statusTiket === 'BOARDED');
 
     if (semuaSudahBoarding) {
       return NextResponse.json(
@@ -204,7 +235,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Update status tiket menjadi BOARDED
     await prisma.detailTiket.updateMany({
       where: {
         pemesananId: booking.id,
@@ -214,7 +244,6 @@ export async function POST(request: Request) {
       },
     });
 
-    // Ambil nama penumpang utama
     const namaPenumpang = booking.detailTiket[0]?.penumpangNama || booking.user.nama;
 
     return NextResponse.json({
@@ -224,15 +253,18 @@ export async function POST(request: Request) {
         kodeBooking: booking.kodeBooking,
         penumpang: namaPenumpang,
         kereta: booking.jadwal.kereta.namaKereta,
-        rute: `${booking.jadwal.rute.stasiunAsal.namaStasiun} → ${booking.jadwal.rute.stasiunTujuan.namaStasiun}`,
+        rute: `${booking.jadwal.rute.stasiunAsal.namaStasiun} \u2192 ${booking.jadwal.rute.stasiunTujuan.namaStasiun}`,
         statusTiket: 'BOARDED',
         waktuBoarding: new Date().toISOString(),
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error boarding ticket:', error);
     return NextResponse.json(
-      { success: false, message: error.message },
+      {
+        success: false,
+        message: error instanceof Error ? error.message : 'Gagal memproses boarding tiket.',
+      },
       { status: 500 }
     );
   }

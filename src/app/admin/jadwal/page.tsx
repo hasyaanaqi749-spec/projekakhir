@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -96,7 +96,7 @@ export default function MasterJadwalPage() {
       const res = await fetch('/api/admin/jadwal', { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFetchError(json.error || 'Gagal memuat data jadwal dari database.');
+        setFetchError(json.error || 'Gagal memuat data jadwal perjalanan.');
       } else {
         setDaftarJadwal(Array.isArray(json.data) ? json.data : []);
         setDaftarStasiun(Array.isArray(json.stasiunList) ? json.stasiunList : []);
@@ -223,7 +223,7 @@ export default function MasterJadwalPage() {
 
       await fetchData();
       setIsModalOpen(false);
-      showToast('Jadwal baru berhasil disimpan ke Supabase dan langsung tayang di Portal Penumpang.');
+      showToast('Jadwal baru berhasil disimpan dan langsung tayang di Portal Penumpang.');
     } catch {
       setFormError('Terjadi kesalahan jaringan saat menyimpan jadwal.');
     } finally {
@@ -274,7 +274,7 @@ export default function MasterJadwalPage() {
             <span>Master Rute &amp; Jadwal Keberangkatan</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Jadwal yang dibuat di sini otomatis terhubung ke Beranda &amp; Pencarian Tiket Penumpang di Supabase.
+            Jadwal yang dibuat di sini otomatis terhubung ke Beranda &amp; Pencarian Tiket Penumpang.
           </p>
         </div>
         <button
@@ -603,7 +603,7 @@ export default function MasterJadwalPage() {
 
               <div className="border-t border-slate-800 pt-3">
                 <p className="text-xs font-bold text-slate-300 uppercase mb-2">
-                  Tarif per Kelas di Supabase (0 = tidak aktif)
+                  Tarif per Kelas (0 = tidak aktif)
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <div>

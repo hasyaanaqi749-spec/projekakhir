@@ -1,4 +1,4 @@
-// src/app/admin/kereta/page.tsx
+﻿// src/app/admin/kereta/page.tsx
 // ========================================================================
 // SISTEM INFORMASI KERETA API (KELOMPOK 14)
 // Halaman Manajemen Master Kereta, Rangkaian Gerbong & Generator Kursi
@@ -174,7 +174,7 @@ export default function MasterKeretaPage() {
       setIsAddGerbongOpen(false);
       const totalKursi = gerbongForm.totalBaris * 4;
       showToast(
-        `Berhasil menambahkan ${gerbongForm.namaGerbong} (${totalKursi} kursi 1A–${gerbongForm.totalBaris}D otomatis dibuat).`
+        `Berhasil menambahkan ${gerbongForm.namaGerbong} (${totalKursi} kursi 1Aâ€“${gerbongForm.totalBaris}D otomatis dibuat).`
       );
     } catch {
       setGerbongError('Terjadi kesalahan jaringan saat menyimpan gerbong.');
@@ -234,7 +234,7 @@ export default function MasterKeretaPage() {
             <span>Master Kereta &amp; Rangkaian Gerbong</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Kelola armada kereta api, susunan unit gerbong, dan generator kursi otomatis (1A–10D).
+            Kelola armada kereta api, susunan unit gerbong, dan generator kursi otomatis (1Aâ€“10D).
           </p>
         </div>
 
@@ -310,7 +310,7 @@ export default function MasterKeretaPage() {
                           <h3 className="text-base font-black text-white">{train.namaKereta}</h3>
                         </div>
                         <p className="text-xs text-slate-400 mt-1">
-                          {train.gerbong.length} Unit Gerbong • Total Kapasitas {totalKapasitas} Kursi
+                          {train.gerbong.length} Unit Gerbong â€¢ Total Kapasitas {totalKapasitas} Kursi
                         </p>
                       </div>
 
@@ -513,7 +513,7 @@ export default function MasterKeretaPage() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-lg font-black text-white">Tambah Unit Gerbong</h3>
-                <p className="text-xs text-slate-400">Auto-generate denah kursi 1A–10D.</p>
+                <p className="text-xs text-slate-400">Auto-generate denah kursi 1Aâ€“10D.</p>
               </div>
               <button
                 onClick={() => setIsAddGerbongOpen(false)}
@@ -609,7 +609,7 @@ export default function MasterKeretaPage() {
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Otomatis membuat kursi 1A, 1B (Lorong) 1C, 1D s/d {gerbongForm.totalBaris}D di Supabase.
+                  Membuat kursi 1A, 1B (Lorong) 1C, 1D s/d {gerbongForm.totalBaris}D secara otomatis.
                 </p>
               </div>
 
