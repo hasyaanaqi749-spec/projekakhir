@@ -1,6 +1,17 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Calendar,
+  Plus,
+  Search,
+  Trash2,
+  X,
+  Check,
+  AlertCircle,
+  Loader2,
+  ArrowRight,
+} from 'lucide-react';
 
 interface StasiunItem {
   id: string;
@@ -13,83 +24,41 @@ interface KeretaItem {
   id: string;
   namaKereta: string;
   kodeKereta: string;
+  gerbong?: Array<{ kelas: 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI' }>;
 }
 
-interface JadwalItem {
+interface TarifItem {
   id: string;
-  namaKereta: string;
-  kodeKereta: string;
-  stasiunAsal: string;
-  stasiunTujuan: string;
+  kelas: 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI';
+  harga: number;
+}
+
+interface JadwalApiItem {
+  id: string;
   waktuBerangkat: string;
   waktuTiba: string;
-  tarifEksekutif: number;
-  tarifBisnis: number;
-  tarifEkonomi: number;
+  kereta: KeretaItem;
+  rute: {
+    id: string;
+    jarakKm: number;
+    stasiunAsal: StasiunItem;
+    stasiunTujuan: StasiunItem;
+    tarif: TarifItem[];
+  };
+  _count?: {
+    detailTiket: number;
+  };
 }
 
 export default function MasterJadwalPage() {
-  const daftarStasiun: StasiunItem[] = [
-    { id: 'ST-01', kodeStasiun: 'GMR', namaStasiun: 'Gambir', kota: 'Jakarta Pusat' },
-    { id: 'ST-02', kodeStasiun: 'PSE', namaStasiun: 'Pasar Senen', kota: 'Jakarta Pusat' },
-    { id: 'ST-03', kodeStasiun: 'BD', namaStasiun: 'Bandung', kota: 'Bandung' },
-    { id: 'ST-04', kodeStasiun: 'YK', namaStasiun: 'Yogyakarta', kota: 'Yogyakarta' },
-    { id: 'ST-05', kodeStasiun: 'SLO', namaStasiun: 'Solo Balapan', kota: 'Surakarta' },
-    { id: 'ST-06', kodeStasiun: 'SMT', namaStasiun: 'Semarang Tawang', kota: 'Semarang' },
-    { id: 'ST-07', kodeStasiun: 'SBI', namaStasiun: 'Surabaya Pasarturi', kota: 'Surabaya' },
-    { id: 'ST-08', kodeStasiun: 'ML', namaStasiun: 'Malang', kota: 'Malang' },
-  ];
+  const [daftarStasiun, setDaftarStasiun] = useState<StasiunItem[]>([]);
+  const [daftarKereta, setDaftarKereta] = useState<KeretaItem[]>([]);
+  const [daftarJadwal, setDaftarJadwal] = useState<JadwalApiItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fetchError, setFetchError] = useState('');
 
-  const daftarKereta: KeretaItem[] = [
-    { id: 'KA-01', namaKereta: 'Argo Bromo Anggrek', kodeKereta: 'ABA-01' },
-    { id: 'KA-02', namaKereta: 'Taksaka Malam', kodeKereta: 'TKS-02' },
-    { id: 'KA-03', namaKereta: 'Argo Parahyangan', kodeKereta: 'APH-03' },
-    { id: 'KA-04', namaKereta: 'Matarmaja', kodeKereta: 'MTM-05' },
-    { id: 'KA-05', namaKereta: 'Kertajaya', kodeKereta: 'KTJ-09' },
-  ];
-
-  const [daftarJadwal, setDaftarJadwal] = useState<JadwalItem[]>([
-    {
-      id: 'JDW-001',
-      namaKereta: 'Argo Bromo Anggrek',
-      kodeKereta: 'ABA-01',
-      stasiunAsal: 'Gambir (GMR)',
-      stasiunTujuan: 'Surabaya Pasarturi (SBI)',
-      waktuBerangkat: '2026-11-10T08:00',
-      waktuTiba: '2026-11-10T16:15',
-      tarifEksekutif: 550000,
-      tarifBisnis: 380000,
-      tarifEkonomi: 0,
-    },
-    {
-      id: 'JDW-002',
-      namaKereta: 'Taksaka Malam',
-      kodeKereta: 'TKS-02',
-      stasiunAsal: 'Gambir (GMR)',
-      stasiunTujuan: 'Yogyakarta (YK)',
-      waktuBerangkat: '2026-11-09T21:00',
-      waktuTiba: '2026-11-10T03:30',
-      tarifEksekutif: 420000,
-      tarifBisnis: 0,
-      tarifEkonomi: 0,
-    },
-    {
-      id: 'JDW-003',
-      namaKereta: 'Matarmaja',
-      kodeKereta: 'MTM-05',
-      stasiunAsal: 'Pasar Senen (PSE)',
-      stasiunTujuan: 'Malang (ML)',
-      waktuBerangkat: '2026-11-08T10:30',
-      waktuTiba: '2026-11-08T23:45',
-      tarifEksekutif: 0,
-      tarifBisnis: 0,
-      tarifEkonomi: 185000,
-    },
-  ]);
-
-  // State waktu aman untuk menghindari error prerender static Next.js 16
   const [currentTime, setCurrentTime] = useState<number | null>(null);
-
   useEffect(() => {
     setCurrentTime(Date.now());
   }, []);
@@ -99,9 +68,11 @@ export default function MasterJadwalPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
+  // Form Create
   const [selectedKeretaId, setSelectedKeretaId] = useState('');
   const [stasiunAsalId, setStasiunAsalId] = useState('');
   const [stasiunTujuanId, setStasiunTujuanId] = useState('');
+  const [jarakKm, setJarakKm] = useState(350);
   const [waktuBerangkat, setWaktuBerangkat] = useState('');
   const [waktuTiba, setWaktuTiba] = useState('');
   const [tarifEksekutif, setTarifEksekutif] = useState(450000);
@@ -109,10 +80,38 @@ export default function MasterJadwalPage() {
   const [tarifEkonomi, setTarifEkonomi] = useState(180000);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Konfirmasi Hapus
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+
   const showToast = (msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 3500);
   };
+
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    setFetchError('');
+    try {
+      const res = await fetch('/api/admin/jadwal', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFetchError(json.error || 'Gagal memuat data jadwal dari database.');
+      } else {
+        setDaftarJadwal(Array.isArray(json.data) ? json.data : []);
+        setDaftarStasiun(Array.isArray(json.stasiunList) ? json.stasiunList : []);
+        setDaftarKereta(Array.isArray(json.keretaList) ? json.keretaList : []);
+      }
+    } catch {
+      setFetchError('Terjadi gangguan koneksi saat mengambil data jadwal.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const formatRupiah = (val: number) => {
     if (!val || val === 0) return '-';
@@ -121,6 +120,20 @@ export default function MasterJadwalPage() {
       currency: 'IDR',
       maximumFractionDigits: 0,
     }).format(val);
+  };
+
+  const formatWib = (iso: string) => {
+    return (
+      new Date(iso).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Jakarta',
+      }) + ' WIB'
+    );
   };
 
   const getJadwalStatus = (berangkatStr: string, tibaStr: string) => {
@@ -142,7 +155,7 @@ export default function MasterJadwalPage() {
     } else if (currentTime >= berangkatTime && currentTime <= tibaTime) {
       return {
         label: 'Berjalan',
-        color: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 animate-pulse',
+        color: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20',
       };
     } else {
       return {
@@ -154,14 +167,21 @@ export default function MasterJadwalPage() {
 
   const filteredJadwal = daftarJadwal.filter((item) => {
     const matchKereta =
-      item.namaKereta.toLowerCase().includes(searchKereta.toLowerCase()) ||
-      item.kodeKereta.toLowerCase().includes(searchKereta.toLowerCase());
+      item.kereta.namaKereta.toLowerCase().includes(searchKereta.toLowerCase()) ||
+      item.kereta.kodeKereta.toLowerCase().includes(searchKereta.toLowerCase());
     const matchAsal =
-      filterStasiunAsal === 'SEMUA' || item.stasiunAsal.includes(filterStasiunAsal);
+      filterStasiunAsal === 'SEMUA' ||
+      item.rute.stasiunAsal.kodeStasiun === filterStasiunAsal;
     return matchKereta && matchAsal;
   });
 
-  const handleSubmitJadwal = (e: React.FormEvent) => {
+  const selectedTrainClasses =
+    daftarKereta
+      .find((k) => k.id === selectedKeretaId)
+      ?.gerbong?.map((g) => g.kelas)
+      .filter((v, i, arr) => arr.indexOf(v) === i) || [];
+
+  const handleSubmitJadwal = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -173,53 +193,88 @@ export default function MasterJadwalPage() {
     const berangkat = new Date(waktuBerangkat).getTime();
     const tiba = new Date(waktuTiba).getTime();
     if (tiba <= berangkat) {
-      setFormError('Waktu estimasi tiba harus lebih akhir daripada waktu keberangkatan!');
+      setFormError('Waktu tiba harus lebih akhir daripada waktu keberangkatan!');
       return;
     }
 
-    const kereta = daftarKereta.find((k) => k.id === selectedKeretaId);
-    const asal = daftarStasiun.find((s) => s.id === stasiunAsalId);
-    const tujuan = daftarStasiun.find((s) => s.id === stasiunTujuanId);
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/jadwal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          keretaId: selectedKeretaId,
+          stasiunAsalId,
+          stasiunTujuanId,
+          jarakKm,
+          waktuBerangkat: new Date(waktuBerangkat).toISOString(),
+          waktuTiba: new Date(waktuTiba).toISOString(),
+          tarifEksekutif,
+          tarifBisnis,
+          tarifEkonomi,
+        }),
+      });
+      const json = await res.json();
 
-    if (!kereta || !asal || !tujuan) {
-      setFormError('Mohon pilih kereta dan stasiun yang valid.');
-      return;
+      if (!res.ok || !json.success) {
+        setFormError(json.error || 'Gagal menerbitkan jadwal baru.');
+        return;
+      }
+
+      await fetchData();
+      setIsModalOpen(false);
+      showToast('Jadwal baru berhasil disimpan ke Supabase dan langsung tayang di Portal Penumpang.');
+    } catch {
+      setFormError('Terjadi kesalahan jaringan saat menyimpan jadwal.');
+    } finally {
+      setIsSubmitting(false);
     }
+  };
 
-    const newJadwal: JadwalItem = {
-      id: `JDW-00${daftarJadwal.length + 1}`,
-      namaKereta: kereta.namaKereta,
-      kodeKereta: kereta.kodeKereta,
-      stasiunAsal: `${asal.namaStasiun} (${asal.kodeStasiun})`,
-      stasiunTujuan: `${tujuan.namaStasiun} (${tujuan.kodeStasiun})`,
-      waktuBerangkat,
-      waktuTiba,
-      tarifEksekutif: Number(tarifEksekutif) || 0,
-      tarifBisnis: Number(tarifBisnis) || 0,
-      tarifEkonomi: Number(tarifEkonomi) || 0,
-    };
-
-    setDaftarJadwal([newJadwal, ...daftarJadwal]);
-    setIsModalOpen(false);
-    showToast(`Jadwal baru ${kereta.namaKereta} berhasil dibuat.`);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsSubmitting(true);
+    setDeleteError('');
+    try {
+      const res = await fetch(`/api/admin/jadwal?id=${encodeURIComponent(deleteTarget.id)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setDeleteError(json.error || 'Gagal menghapus jadwal.');
+        return;
+      }
+      await fetchData();
+      showToast(`Jadwal ${deleteTarget.label} berhasil dihapus.`);
+      setDeleteTarget(null);
+    } catch {
+      setDeleteError('Gagal terhubung ke server.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6">
       {notification && (
-        <div className="fixed top-5 right-5 z-50 bg-emerald-500 text-slate-950 font-bold px-4 py-3 rounded-xl shadow-xl flex items-center gap-2">
-          <span>✓</span>
+        <div className="fixed top-5 right-5 z-50 bg-emerald-500 text-slate-950 font-bold text-xs px-4 py-3 rounded-xl shadow-xl flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
           <span>{notification}</span>
         </div>
       )}
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="bg-slate-900 border border-slate-800 p-5 sm:p-7 rounded-2xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            <span>🗓️</span> Master Rute & Jadwal Keberangkatan
+          <span className="inline-block text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-0.5 rounded-full mb-2">
+            OPERASIONAL PERJALANAN
+          </span>
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2.5">
+            <Calendar className="w-6 h-6 text-amber-400 shrink-0" />
+            <span>Master Rute &amp; Jadwal Keberangkatan</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Kelola jadwal operasional kereta api, relasi stasiun, dan tarif kelas tiket perjalanan.
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Jadwal yang dibuat di sini otomatis terhubung ke Beranda &amp; Pencarian Tiket Penumpang di Supabase.
           </p>
         </div>
         <button
@@ -227,23 +282,30 @@ export default function MasterJadwalPage() {
             setFormError(null);
             setIsModalOpen(true);
           }}
-          className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 shrink-0"
+          className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm rounded-xl transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
-          <span>+</span> Buat Jadwal Baru
+          <Plus className="w-4 h-4" />
+          <span>Buat Jadwal Baru</span>
         </button>
       </div>
 
+      {fetchError && (
+        <div className="p-4 bg-red-950/60 border border-red-800 rounded-2xl text-red-300 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{fetchError}</span>
+        </div>
+      )}
+
+      {/* Filter & Search */}
       <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row gap-4 justify-between items-center">
         <div className="relative w-full md:w-96">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-            🔍
-          </span>
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchKereta}
             onChange={(e) => setSearchKereta(e.target.value)}
             placeholder="Cari nama kereta atau kode..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
           />
         </div>
 
@@ -252,7 +314,7 @@ export default function MasterJadwalPage() {
           <select
             value={filterStasiunAsal}
             onChange={(e) => setFilterStasiunAsal(e.target.value)}
-            className="px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+            className="flex-1 md:flex-none px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
           >
             <option value="SEMUA">Semua Stasiun Asal</option>
             {daftarStasiun.map((st) => (
@@ -264,7 +326,64 @@ export default function MasterJadwalPage() {
         </div>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      {/* Mobile Cards */}
+      <div className="md:hidden space-y-3">
+        {isLoading ? (
+          [1, 2, 3].map((n) => (
+            <div key={n} className="p-4 bg-slate-900 border border-slate-800 rounded-2xl animate-pulse h-28" />
+          ))
+        ) : filteredJadwal.length === 0 ? (
+          <div className="p-8 bg-slate-900 border border-slate-800 rounded-2xl text-center text-xs text-slate-500">
+            Tidak ada jadwal yang cocok.
+          </div>
+        ) : (
+          filteredJadwal.map((j) => {
+            const status = getJadwalStatus(j.waktuBerangkat, j.waktuTiba);
+            return (
+              <div key={j.id} className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-bold text-amber-400">{j.kereta.kodeKereta}</span>
+                    <h3 className="text-sm font-bold text-white">{j.kereta.namaKereta}</h3>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${status.color}`}>
+                    {status.label}
+                  </span>
+                </div>
+
+                <div className="text-xs text-slate-300 flex items-center gap-1.5 flex-wrap">
+                  <span>{j.rute.stasiunAsal.namaStasiun} ({j.rute.stasiunAsal.kodeStasiun})</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{j.rute.stasiunTujuan.namaStasiun} ({j.rute.stasiunTujuan.kodeStasiun})</span>
+                </div>
+
+                <div className="text-[11px] font-mono text-slate-400 space-y-0.5">
+                  <div className="text-emerald-400">Berangkat: {formatWib(j.waktuBerangkat)}</div>
+                  <div className="text-amber-300">Tiba: {formatWib(j.waktuTiba)}</div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                  <span className="text-[11px] text-slate-400">
+                    Tiket terjual: <strong className="text-white">{j._count?.detailTiket ?? 0}</strong>
+                  </span>
+                  <button
+                    onClick={() => {
+                      setDeleteTarget({ id: j.id, label: j.kereta.namaKereta });
+                      setDeleteError('');
+                    }}
+                    className="px-3 py-1 bg-red-950/50 text-red-400 border border-red-800/40 rounded-lg text-xs font-bold"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950 text-xs font-semibold uppercase text-slate-400 border-b border-slate-800">
@@ -278,7 +397,15 @@ export default function MasterJadwalPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
-              {filteredJadwal.length === 0 ? (
+              {isLoading ? (
+                [1, 2, 3].map((n) => (
+                  <tr key={n} className="animate-pulse">
+                    <td colSpan={6} className="px-5 py-5">
+                      <div className="h-4 bg-slate-800 rounded w-full" />
+                    </td>
+                  </tr>
+                ))
+              ) : filteredJadwal.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
                     Tidak ada jadwal aktif yang cocok dengan filter pencarian.
@@ -287,42 +414,47 @@ export default function MasterJadwalPage() {
               ) : (
                 filteredJadwal.map((j) => {
                   const status = getJadwalStatus(j.waktuBerangkat, j.waktuTiba);
+                  const tEks = j.rute.tarif.find((t) => t.kelas === 'EKSEKUTIF')?.harga || 0;
+                  const tBis = j.rute.tarif.find((t) => t.kelas === 'BISNIS')?.harga || 0;
+                  const tEko = j.rute.tarif.find((t) => t.kelas === 'EKONOMI')?.harga || 0;
+
                   return (
                     <tr key={j.id} className="hover:bg-slate-800/40 transition">
                       <td className="px-5 py-4">
-                        <div className="font-bold text-white">{j.namaKereta}</div>
-                        <div className="text-xs text-amber-400/90 font-mono">{j.kodeKereta}</div>
+                        <div className="font-bold text-white">{j.kereta.namaKereta}</div>
+                        <div className="text-xs text-amber-400/90 font-mono">{j.kereta.kodeKereta}</div>
                       </td>
                       <td className="px-5 py-4">
-                        <div className="text-xs text-slate-200">{j.stasiunAsal}</div>
-                        <div className="text-[11px] text-slate-500">↓ Menuju</div>
-                        <div className="text-xs text-slate-200">{j.stasiunTujuan}</div>
+                        <div className="text-xs text-slate-200">
+                          {j.rute.stasiunAsal.namaStasiun} ({j.rute.stasiunAsal.kodeStasiun})
+                        </div>
+                        <div className="text-[11px] text-slate-500">Menuju ({j.rute.jarakKm} km)</div>
+                        <div className="text-xs text-slate-200">
+                          {j.rute.stasiunTujuan.namaStasiun} ({j.rute.stasiunTujuan.kodeStasiun})
+                        </div>
                       </td>
                       <td className="px-5 py-4">
                         <div className="text-xs text-emerald-400 font-mono">
-                          🛫 {j.waktuBerangkat.replace('T', ' ')} WIB
+                          Brkt: {formatWib(j.waktuBerangkat)}
                         </div>
                         <div className="text-xs text-amber-300 font-mono mt-0.5">
-                          🛬 {j.waktuTiba.replace('T', ' ')} WIB
+                          Tiba: {formatWib(j.waktuTiba)}
                         </div>
                       </td>
                       <td className="px-5 py-4 text-xs font-mono">
-                        {j.tarifEksekutif > 0 && (
+                        {tEks > 0 && (
                           <div>
-                            <span className="text-amber-400 font-bold">Eks:</span>{' '}
-                            {formatRupiah(j.tarifEksekutif)}
+                            <span className="text-amber-400 font-bold">Eks:</span> {formatRupiah(tEks)}
                           </div>
                         )}
-                        {j.tarifBisnis > 0 && (
+                        {tBis > 0 && (
                           <div>
-                            <span className="text-blue-400 font-bold">Bis:</span>{' '}
-                            {formatRupiah(j.tarifBisnis)}
+                            <span className="text-blue-400 font-bold">Bis:</span> {formatRupiah(tBis)}
                           </div>
                         )}
-                        {j.tarifEkonomi > 0 && (
+                        {tEko > 0 && (
                           <div>
-                            <span className="text-emerald-400 font-bold">Eko:</span>{' '}
-                            {formatRupiah(j.tarifEkonomi)}
+                            <span className="text-emerald-400 font-bold">Eko:</span> {formatRupiah(tEko)}
                           </div>
                         )}
                       </td>
@@ -330,16 +462,17 @@ export default function MasterJadwalPage() {
                         <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${status.color}`}>
                           {status.label}
                         </span>
+                        <div className="text-[11px] text-slate-500 mt-1">
+                          {j._count?.detailTiket ?? 0} tiket terbit
+                        </div>
                       </td>
                       <td className="px-5 py-4 text-right">
                         <button
                           onClick={() => {
-                            if (confirm(`Hapus jadwal untuk ${j.namaKereta}?`)) {
-                              setDaftarJadwal(daftarJadwal.filter((item) => item.id !== j.id));
-                              showToast(`Jadwal ${j.namaKereta} dihapus.`);
-                            }
+                            setDeleteTarget({ id: j.id, label: j.kereta.namaKereta });
+                            setDeleteError('');
                           }}
-                          className="px-2.5 py-1 bg-red-950/40 hover:bg-red-900/60 text-red-400 text-xs font-bold rounded-lg border border-red-800/40 transition"
+                          className="px-2.5 py-1.5 bg-red-950/40 hover:bg-red-900/60 text-red-400 text-xs font-bold rounded-lg border border-red-800/40 transition cursor-pointer"
                         >
                           Hapus
                         </button>
@@ -353,16 +486,23 @@ export default function MasterJadwalPage() {
         </div>
       </div>
 
+      {/* Modal Tambah Jadwal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-black text-white mb-4 flex items-center gap-2">
-              <span>➕ Buat Jadwal Keberangkatan Baru</span>
-            </h2>
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
+              <h2 className="text-lg font-black text-white">Buat Jadwal Keberangkatan Baru</h2>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
             {formError && (
               <div className="mb-4 p-3 bg-red-950/60 border border-red-800 text-red-300 text-xs rounded-xl">
-                ⚠️ {formError}
+                {formError}
               </div>
             )}
 
@@ -373,7 +513,7 @@ export default function MasterJadwalPage() {
                   required
                   value={selectedKeretaId}
                   onChange={(e) => setSelectedKeretaId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
                 >
                   <option value="">-- Pilih Armada Kereta --</option>
                   {daftarKereta.map((k) => (
@@ -382,16 +522,21 @@ export default function MasterJadwalPage() {
                     </option>
                   ))}
                 </select>
+                {selectedTrainClasses.length > 0 && (
+                  <p className="text-[11px] text-emerald-400 mt-1">
+                    Gerbong tersedia pada kereta ini: {selectedTrainClasses.join(', ')}
+                  </p>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1">Stasiun Asal</label>
                   <select
                     required
                     value={stasiunAsalId}
                     onChange={(e) => setStasiunAsalId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
                   >
                     <option value="">-- Asal --</option>
                     {daftarStasiun.map((s) => (
@@ -407,7 +552,7 @@ export default function MasterJadwalPage() {
                     required
                     value={stasiunTujuanId}
                     onChange={(e) => setStasiunTujuanId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
                   >
                     <option value="">-- Tujuan --</option>
                     {daftarStasiun.map((s) => (
@@ -419,11 +564,23 @@ export default function MasterJadwalPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  Jarak Tempuh Rute (km)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={jarakKm}
+                  onChange={(e) => setJarakKm(Number(e.target.value) || 1)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white font-mono focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">
-                    Waktu Berangkat
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-400 mb-1">Waktu Berangkat</label>
                   <input
                     type="datetime-local"
                     required
@@ -446,13 +603,14 @@ export default function MasterJadwalPage() {
 
               <div className="border-t border-slate-800 pt-3">
                 <p className="text-xs font-bold text-slate-300 uppercase mb-2">
-                  Pengaturan Tarif per Kelas (Rupiah)
+                  Tarif per Kelas di Supabase (0 = tidak aktif)
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="block text-[11px] text-amber-400 font-semibold mb-1">Eksekutif</label>
                     <input
                       type="number"
+                      min={0}
                       step={5000}
                       value={tarifEksekutif}
                       onChange={(e) => setTarifEksekutif(parseInt(e.target.value) || 0)}
@@ -463,6 +621,7 @@ export default function MasterJadwalPage() {
                     <label className="block text-[11px] text-blue-400 font-semibold mb-1">Bisnis</label>
                     <input
                       type="number"
+                      min={0}
                       step={5000}
                       value={tarifBisnis}
                       onChange={(e) => setTarifBisnis(parseInt(e.target.value) || 0)}
@@ -473,6 +632,7 @@ export default function MasterJadwalPage() {
                     <label className="block text-[11px] text-emerald-400 font-semibold mb-1">Ekonomi</label>
                     <input
                       type="number"
+                      min={0}
                       step={5000}
                       value={tarifEkonomi}
                       onChange={(e) => setTarifEkonomi(parseInt(e.target.value) || 0)}
@@ -492,12 +652,54 @@ export default function MasterJadwalPage() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl transition shadow-lg shadow-amber-500/20"
+                  disabled={isSubmitting}
+                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-bold text-sm rounded-xl transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-1.5"
                 >
-                  Simpan & Terbitkan
+                  {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Simpan &amp; Terbitkan</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-red-950/60 border border-red-800/50 text-red-400 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="text-base font-black text-white">Hapus Jadwal?</h4>
+              <p className="text-xs text-slate-400 mt-1">
+                Hapus jadwal keberangkatan kereta <strong className="text-white">{deleteTarget.label}</strong>?
+              </p>
+            </div>
+            {deleteError && (
+              <div className="p-2.5 bg-red-950/60 border border-red-800 rounded-xl text-red-300 text-xs font-semibold">
+                {deleteError}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleConfirmDelete}
+                className="py-2.5 px-4 bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5"
+              >
+                {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Ya, Hapus</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
