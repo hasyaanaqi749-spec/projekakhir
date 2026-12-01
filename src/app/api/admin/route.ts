@@ -10,7 +10,10 @@ export async function GET() {
     return NextResponse.json(
       {
         success: false,
-        error: msg === 'FORBIDDEN' ? 'Akses ditolak. Khusus Admin.' : 'Silakan login sebagai Admin.',
+        error:
+          msg === 'FORBIDDEN'
+            ? 'Akses ditolak. Khusus Admin.'
+            : 'Silakan login sebagai Admin.',
       },
       { status: msg === 'FORBIDDEN' ? 403 : 401 }
     );
@@ -99,7 +102,7 @@ export async function GET() {
         })),
         namaKereta: b.jadwal?.kereta?.namaKereta || '-',
         rute: b.jadwal?.rute
-          ? `${b.jadwal.rute.stasiunAsal.kodeStasiun} → ${b.jadwal.rute.stasiunTujuan.kodeStasiun}`
+          ? `${b.jadwal.rute.stasiunAsal.kodeStasiun} \u2192 ${b.jadwal.rute.stasiunTujuan.kodeStasiun}`
           : '-',
         totalBayar: Number(b.totalBayar),
         statusPembayaran: b.statusPembayaran,
@@ -109,7 +112,7 @@ export async function GET() {
   } catch (error) {
     console.error('[API ADMIN GET ERROR]:', error);
     return NextResponse.json(
-      { success: false, error: 'Gagal mengambil data dari database Supabase.' },
+      { success: false, error: 'Gagal mengambil data ringkasan admin.' },
       { status: 500 }
     );
   }
@@ -123,7 +126,10 @@ export async function PATCH(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: msg === 'FORBIDDEN' ? 'Akses ditolak. Khusus Admin.' : 'Silakan login sebagai Admin.',
+        error:
+          msg === 'FORBIDDEN'
+            ? 'Akses ditolak. Khusus Admin.'
+            : 'Silakan login sebagai Admin.',
       },
       { status: msg === 'FORBIDDEN' ? 403 : 401 }
     );

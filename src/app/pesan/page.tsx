@@ -1,8 +1,17 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  Train,
+  Clock,
+  Users,
+  AlertCircle,
+  Armchair,
+  ArrowRight,
+  Trash2,
+} from 'lucide-react';
 
 interface KursiItem {
   id: string;
@@ -56,6 +65,29 @@ function formatRupiah(nominal: number) {
   }).format(nominal);
 }
 
+function formatWibTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+function formatWibDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
 function PesanContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -72,9 +104,11 @@ function PesanContent() {
   const [activeGerbongId, setActiveGerbongId] = useState<string>('');
   const [passengers, setPassengers] = useState<PassengerForm[]>([]);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+  const [accountName, setAccountName] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const initialSelectionDone = useRef(false);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -84,6 +118,9 @@ function PesanContent() {
           const data = await res.json();
           const user = data?.user ?? (data?.id ? data : null);
           setIsLoggedIn(Boolean(user));
+          if (user?.nama) {
+            setAccountName(String(user.nama));
+          }
         } else {
           setIsLoggedIn(false);
         }
@@ -98,7 +135,7 @@ function PesanContent() {
     async (silent = false) => {
       if (!jadwalId) {
         setLoading(false);
-        setErrorMsg('Parameter jadwalId tidak ditemukan.');
+        setErrorMsg('Parameter jadwal perjalanan tidak ditemukan.');
         return;
       }
 
@@ -176,13 +213,14 @@ function PesanContent() {
 
         setTarifMap(collectedTarif);
 
-        if (!silent) {
+        if (!initialSelectionDone.current && gList.length > 0) {
           const firstMatching =
-            gList.find((g) => g.kelas === selectedKelas) ?? gList[0];
+            gList.find((g) => g.kelas === initialKelas) ?? gList[0];
           if (firstMatching) {
             setSelectedKelas(firstMatching.kelas);
             setActiveGerbongId(firstMatching.id);
           }
+          initialSelectionDone.current = true;
         }
       } catch (err) {
         if (!silent) {
@@ -196,13 +234,13 @@ function PesanContent() {
         }
       }
     },
-    [jadwalId, selectedKelas]
+    [jadwalId, initialKelas]
   );
 
   useEffect(() => {
+    initialSelectionDone.current = false;
     loadKursi(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jadwalId]);
+  }, [loadKursi]);
 
   const gerbongFiltered = useMemo(
     () => gerbongList.filter((g) => g.kelas === selectedKelas),
@@ -217,6 +255,44 @@ function PesanContent() {
     [gerbongFiltered, activeGerbongId]
   );
 
+  const { seatRows, extraSeats } = useMemo(() => {
+    if (!activeGerbong) {
+      return {
+        seatRows: [] as {
+          rowNum: number;
+          seats: Partial<Record<'A' | 'B' | 'C' | 'D', KursiItem>>;
+        }[],
+        extraSeats: [] as KursiItem[],
+      };
+    }
+
+    const rowMap = new Map<
+      number,
+      Partial<Record<'A' | 'B' | 'C' | 'D', KursiItem>>
+    >();
+    const extras: KursiItem[] = [];
+
+    for (const k of activeGerbong.kursi) {
+      const match = /^(\d+)([A-D])$/i.exec(k.nomorKursi.trim());
+      if (!match) {
+        extras.push(k);
+        continue;
+      }
+      const rowNum = Number(match[1]);
+      const col = match[2].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+      if (!rowMap.has(rowNum)) {
+        rowMap.set(rowNum, {});
+      }
+      rowMap.get(rowNum)![col] = k;
+    }
+
+    const sortedRows = Array.from(rowMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([rowNum, seats]) => ({ rowNum, seats }));
+
+    return { seatRows: sortedRows, extraSeats: extras };
+  }, [activeGerbong]);
+
   const availableClasses = useMemo(() => {
     const set = new Set(gerbongList.map((g) => g.kelas));
     return Array.from(set);
@@ -230,22 +306,25 @@ function PesanContent() {
     const booked = Boolean(kursi.isBooked ?? kursi.terisi);
     if (booked) return;
 
+    const alreadySelected = passengers.some((p) => p.kursiId === kursi.id);
+    if (!alreadySelected && passengers.length >= 4) {
+      setErrorMsg('Maksimal 4 kursi/penumpang dalam 1 kali pemesanan.');
+      return;
+    }
+
     setErrorMsg(null);
     setPassengers((prev) => {
       const exists = prev.find((p) => p.kursiId === kursi.id);
       if (exists) {
         return prev.filter((p) => p.kursiId !== kursi.id);
       }
-      if (prev.length >= 4) {
-        setErrorMsg('Maksimal 4 kursi/penumpang dalam 1 kali pemesanan.');
-        return prev;
-      }
+      const defaultName = prev.length === 0 && accountName ? accountName : '';
       return [
         ...prev,
         {
           kursiId: kursi.id,
-          labelKursi: `${gerbong.namaGerbong} • ${kursi.nomorKursi}`,
-          penumpangNama: '',
+          labelKursi: `${gerbong.namaGerbong} \u2022 ${kursi.nomorKursi}`,
+          penumpangNama: defaultName,
           penumpangIdentitas: '',
         },
       ];
@@ -382,9 +461,12 @@ function PesanContent() {
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
       {/* Header Ringkasan Jadwal */}
       <div className="mb-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-4 sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+                <Train className="h-4 w-4" />
+              </span>
               <h1 className="text-xl font-extrabold text-white sm:text-2xl">
                 {jadwal.kereta.namaKereta}
               </h1>
@@ -392,11 +474,21 @@ function PesanContent() {
                 {jadwal.kereta.kodeKereta}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-300">
-              {jadwal.rute.stasiunAsal.namaStasiun} ({jadwal.rute.stasiunAsal.kodeStasiun}) →{' '}
-              {jadwal.rute.stasiunTujuan.namaStasiun} ({jadwal.rute.stasiunTujuan.kodeStasiun})
+            <p className="text-sm font-medium text-slate-200">
+              {jadwal.rute.stasiunAsal.namaStasiun} ({jadwal.rute.stasiunAsal.kodeStasiun}){' '}
+              {'\u2192'} {jadwal.rute.stasiunTujuan.namaStasiun} (
+              {jadwal.rute.stasiunTujuan.kodeStasiun})
             </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-amber-400" />
+                {formatWibDate(jadwal.waktuBerangkat)} {'\u2022'}{' '}
+                {formatWibTime(jadwal.waktuBerangkat)} {'\u2013'}{' '}
+                {formatWibTime(jadwal.waktuTiba)} WIB
+              </span>
+            </div>
           </div>
+
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-2.5 sm:text-right">
             <p className="text-xs text-slate-400">Tarif {selectedKelas}</p>
             <p className="text-lg font-extrabold text-amber-400">
@@ -413,8 +505,9 @@ function PesanContent() {
         {/* Panel Kiri: Pilih Kelas, Gerbong & Kursi */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-white sm:text-lg">
-              1. Pilih Kelas & Kursi
+            <h2 className="flex items-center gap-2 text-base font-bold text-white sm:text-lg">
+              <Armchair className="h-4 w-4 text-amber-400" />
+              <span>1. Pilih Kelas & Kursi</span>
             </h2>
             <span className="rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
               Dipilih: {passengers.length} / 4 kursi
@@ -431,7 +524,7 @@ function PesanContent() {
                 key={kls}
                 type="button"
                 onClick={() => handleKelasChange(kls)}
-                className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-bold transition ${
+                className={`min-h-[40px] cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition ${
                   selectedKelas === kls
                     ? 'bg-amber-500 text-slate-950'
                     : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -444,20 +537,25 @@ function PesanContent() {
 
           {/* Tabs Gerbong */}
           <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
-            {gerbongFiltered.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setActiveGerbongId(g.id)}
-                className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                  activeGerbong?.id === g.id
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-300'
-                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
-                }`}
-              >
-                {g.namaGerbong}
-              </button>
-            ))}
+            {gerbongFiltered.map((g) => {
+              const sisaKursi = g.kursi.filter(
+                (k) => !(k.isBooked ?? k.terisi)
+              ).length;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setActiveGerbongId(g.id)}
+                  className={`shrink-0 cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                    activeGerbong?.id === g.id
+                      ? 'border-amber-500 bg-amber-500/15 text-amber-300'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {g.namaGerbong} ({sisaKursi} kosong)
+                </button>
+              );
+            })}
           </div>
 
           {/* Legend */}
@@ -476,39 +574,120 @@ function PesanContent() {
             </span>
           </div>
 
-          {/* Grid Kursi Responsif */}
+          {/* Grid Kursi Responsif Layout Kereta 2-2 dengan Lorong */}
           {activeGerbong && (
             <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950 p-3 sm:p-5">
-              <div className="mb-3 grid grid-cols-5 text-center text-[11px] font-bold text-slate-500">
+              <div className="mb-3 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                <span>Jendela Kiri</span>
+                <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                  Arah Lokomotif {'\u2191'}
+                </span>
+                <span>Jendela Kanan</span>
+              </div>
+
+              <div className="mb-2 grid grid-cols-[1fr_1fr_32px_1fr_1fr] items-center gap-2 text-center text-[11px] font-bold text-slate-500">
                 <span>A</span>
                 <span>B</span>
-                <span>Lorong</span>
+                <span className="text-[10px] font-normal">Lorong</span>
                 <span>C</span>
                 <span>D</span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
-                {activeGerbong.kursi.map((kursi) => {
-                  const booked = Boolean(kursi.isBooked ?? kursi.terisi);
-                  const selected = passengers.some((p) => p.kursiId === kursi.id);
-                  return (
-                    <button
-                      key={kursi.id}
-                      type="button"
-                      disabled={booked}
-                      onClick={() => toggleSeat(kursi, activeGerbong)}
-                      className={`flex min-h-[42px] items-center justify-center rounded-xl border text-xs font-bold transition ${
-                        booked
-                          ? 'cursor-not-allowed border-slate-800 bg-slate-900/50 text-slate-600 line-through'
-                          : selected
-                            ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                            : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-500/60'
-                      }`}
-                    >
-                      {kursi.nomorKursi}
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                {seatRows.map((row) => (
+                  <div
+                    key={row.rowNum}
+                    className="grid grid-cols-[1fr_1fr_32px_1fr_1fr] items-center gap-2"
+                  >
+                    {(['A', 'B'] as const).map((col) => {
+                      const kursi = row.seats[col];
+                      if (!kursi) {
+                        return <div key={col} className="min-h-[42px]" />;
+                      }
+                      const booked = Boolean(kursi.isBooked ?? kursi.terisi);
+                      const selected = passengers.some(
+                        (p) => p.kursiId === kursi.id
+                      );
+                      return (
+                        <button
+                          key={kursi.id}
+                          type="button"
+                          disabled={booked}
+                          onClick={() => toggleSeat(kursi, activeGerbong)}
+                          className={`flex min-h-[42px] items-center justify-center rounded-xl border text-xs font-bold transition ${
+                            booked
+                              ? 'cursor-not-allowed border-slate-800 bg-slate-900/50 text-slate-600 line-through'
+                              : selected
+                                ? 'cursor-pointer border-amber-400 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                                : 'cursor-pointer border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-500/60'
+                          }`}
+                        >
+                          {kursi.nomorKursi}
+                        </button>
+                      );
+                    })}
+
+                    <div className="flex items-center justify-center font-mono text-[11px] text-slate-500">
+                      {row.rowNum}
+                    </div>
+
+                    {(['C', 'D'] as const).map((col) => {
+                      const kursi = row.seats[col];
+                      if (!kursi) {
+                        return <div key={col} className="min-h-[42px]" />;
+                      }
+                      const booked = Boolean(kursi.isBooked ?? kursi.terisi);
+                      const selected = passengers.some(
+                        (p) => p.kursiId === kursi.id
+                      );
+                      return (
+                        <button
+                          key={kursi.id}
+                          type="button"
+                          disabled={booked}
+                          onClick={() => toggleSeat(kursi, activeGerbong)}
+                          className={`flex min-h-[42px] items-center justify-center rounded-xl border text-xs font-bold transition ${
+                            booked
+                              ? 'cursor-not-allowed border-slate-800 bg-slate-900/50 text-slate-600 line-through'
+                              : selected
+                                ? 'cursor-pointer border-amber-400 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                                : 'cursor-pointer border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-500/60'
+                          }`}
+                        >
+                          {kursi.nomorKursi}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+
+                {extraSeats.length > 0 && (
+                  <div className="grid grid-cols-4 gap-2 pt-2">
+                    {extraSeats.map((kursi) => {
+                      const booked = Boolean(kursi.isBooked ?? kursi.terisi);
+                      const selected = passengers.some(
+                        (p) => p.kursiId === kursi.id
+                      );
+                      return (
+                        <button
+                          key={kursi.id}
+                          type="button"
+                          disabled={booked}
+                          onClick={() => toggleSeat(kursi, activeGerbong)}
+                          className={`flex min-h-[42px] items-center justify-center rounded-xl border text-xs font-bold transition ${
+                            booked
+                              ? 'cursor-not-allowed border-slate-800 bg-slate-900/50 text-slate-600 line-through'
+                              : selected
+                                ? 'cursor-pointer border-amber-400 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                                : 'cursor-pointer border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-500/60'
+                          }`}
+                        >
+                          {kursi.nomorKursi}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -520,8 +699,9 @@ function PesanContent() {
           className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-6 lg:col-span-5"
         >
           <div>
-            <h2 className="text-base font-bold text-white sm:text-lg">
-              2. Data Penumpang ({passengers.length}/4)
+            <h2 className="flex items-center gap-2 text-base font-bold text-white sm:text-lg">
+              <Users className="h-4 w-4 text-amber-400" />
+              <span>2. Data Penumpang ({passengers.length}/4)</span>
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               Isi nama lengkap dan NIK sesuai KTP/Paspor. Untuk menambah penumpang (2/4 s.d. 4/4), ketuk kursi lain di sebelah kiri.
@@ -535,9 +715,10 @@ function PesanContent() {
                 </p>
                 <Link
                   href={loginRedirectUrl}
-                  className="mt-2.5 inline-flex rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                  className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
                 >
-                  Masuk Sekarang →
+                  <span>Masuk Sekarang</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             )}
@@ -555,7 +736,7 @@ function PesanContent() {
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-bold text-amber-400">
-                        Penumpang {idx + 1} • {p.labelKursi}
+                        Penumpang {idx + 1} {'\u2022'} {p.labelKursi}
                       </span>
                       <button
                         type="button"
@@ -564,9 +745,10 @@ function PesanContent() {
                             prev.filter((item) => item.kursiId !== p.kursiId)
                           )
                         }
-                        className="text-xs text-rose-400 hover:underline"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs text-rose-400 hover:underline"
                       >
-                        Hapus
+                        <Trash2 className="h-3 w-3" />
+                        <span>Hapus</span>
                       </button>
                     </div>
 
@@ -620,7 +802,10 @@ function PesanContent() {
 
             {errorMsg && (
               <div className="mt-3 flex flex-col gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-                <span>{errorMsg}</span>
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <span>{errorMsg}</span>
+                </div>
                 {isLoggedIn === false && (
                   <Link
                     href={loginRedirectUrl}
@@ -635,9 +820,10 @@ function PesanContent() {
             <button
               type="submit"
               disabled={submitting || passengers.length === 0}
-              className="mt-4 min-h-[46px] w-full rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+              className="mt-4 flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
             >
-              {submitting ? 'Menyimpan Pesanan...' : 'Lanjut ke Pembayaran'}
+              <span>{submitting ? 'Menyimpan Pesanan...' : 'Lanjut ke Pembayaran'}</span>
+              {!submitting && <ArrowRight className="h-4 w-4" />}
             </button>
           </div>
         </form>
@@ -648,19 +834,16 @@ function PesanContent() {
 
 export default function PesanPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="min-h-[calc(100vh-5rem)] bg-slate-950 text-slate-100">
       <Suspense
         fallback={
-          <div className="flex flex-1 items-center justify-center py-20 text-sm text-slate-400">
+          <div className="flex items-center justify-center py-20 text-sm text-slate-400">
             Menyiapkan halaman pemesanan...
           </div>
         }
       >
         <PesanContent />
       </Suspense>
-      <footer className="border-t border-slate-800 px-4 py-6 text-center text-xs text-slate-500">
-        © 2026 Railink KAI • Projek UAS Pemrograman Web - Kelompok 14
-      </footer>
     </div>
   );
 }

@@ -38,18 +38,21 @@ export function useWebPush(): UseWebPushReturn {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // VAPID Public Key dari .env (Fallback ke kunci default Anda)
   const VAPID_PUBLIC_KEY =
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
     'BMB8955_z8lP-wi1wvXirbh8vfaq46nXy_-HsC3CaWw3Hm-cQi1RngFohZcui29RR8rt2pwhlNDJ1MbrMrKMhr4';
 
   // 1. Periksa dukungan browser saat komponen dimuat
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
+    if (
+      typeof window !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window &&
+      'Notification' in window
+    ) {
       setIsSupported(true);
       setPermission(Notification.permission);
 
-      // Cek apakah sudah pernah subscribe sebelumnya
       navigator.serviceWorker.ready
         .then((registration) => registration.pushManager.getSubscription())
         .then((sub) => {
@@ -66,7 +69,7 @@ export function useWebPush(): UseWebPushReturn {
   // 2. Fungsi Mendaftarkan Push Subscription
   const subscribeToPush = async (): Promise<boolean> => {
     if (!isSupported) {
-      setErrorMessage('Browser ini tidak mendukung Web Push Notification.');
+      setErrorMessage('Browser ini tidak mendukung notifikasi push.');
       return false;
     }
 
@@ -74,7 +77,6 @@ export function useWebPush(): UseWebPushReturn {
     setErrorMessage(null);
 
     try {
-      // A. Minta Izin Notifikasi ke Pengguna
       const userPermission = await Notification.requestPermission();
       setPermission(userPermission);
 
@@ -84,18 +86,15 @@ export function useWebPush(): UseWebPushReturn {
         return false;
       }
 
-      // B. Daftarkan Service Worker public/sw.js
       const registration = await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
 
-      // C. Lakukan Push Subscription dengan VAPID Public Key
       const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: applicationServerKey as any,
+        applicationServerKey: applicationServerKey as unknown as BufferSource,
       });
 
-      // D. Kirim subscription payload ke Backend API Supabase
       const subJson = subscription.toJSON();
       const response = await fetch('/api/push/subscribe', {
         method: 'POST',
@@ -111,15 +110,17 @@ export function useWebPush(): UseWebPushReturn {
       });
 
       if (!response.ok) {
-        throw new Error('Gagal menyimpan subscription ke database server.');
+        throw new Error('Gagal menyimpan pengaturan notifikasi ke server.');
       }
 
       setIsSubscribed(true);
       setIsLoading(false);
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[PUSH ERROR]:', err);
-      setErrorMessage(err.message || 'Terjadi kesalahan saat mengaktifkan notifikasi.');
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat mengaktifkan notifikasi.'
+      );
       setIsLoading(false);
       return false;
     }
@@ -137,7 +138,7 @@ export function useWebPush(): UseWebPushReturn {
       setIsSubscribed(false);
       setIsLoading(false);
       return true;
-    } catch (err: any) {
+    } catch {
       setErrorMessage('Gagal mematikan notifikasi.');
       setIsLoading(false);
       return false;
@@ -150,10 +151,10 @@ export function useWebPush(): UseWebPushReturn {
       if (Notification.permission === 'granted') {
         const registration = await navigator.serviceWorker.ready;
         registration.showNotification('Tiket KAI - Pengingat Jadwal', {
-          body: 'Kereta Taksaka Malam Anda akan berangkat 60 menit lagi dari Stasiun Gambir.',
+          body: 'Kereta Anda akan segera diberangkatkan. Silakan periksa detail E-Ticket Anda.',
           icon: '/favicon.ico',
           badge: '/favicon.ico',
-          data: { url: '/tiket/riwayat' },
+          data: { url: '/dashboard' },
         });
       }
     } catch (e) {

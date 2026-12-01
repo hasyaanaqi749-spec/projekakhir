@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { runCancelExpiredBookings } from '@/workers/expiredBookingWorker';
 
 export async function GET(req: NextRequest) {
-  // Baca headers otorisasi di luar try-catch
   const authHeader = req.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
 
@@ -18,16 +17,17 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Worker cron pembersihan tiket kedaluwarsa berhasil dieksekusi.',
+      message: 'Pembersihan pemesanan kedaluwarsa berhasil dijalankan.',
       timestamp: new Date().toISOString(),
       result,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error executing cron cleanup:', error);
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Gagal menjalankan cron cleanup.',
+        error:
+          error instanceof Error ? error.message : 'Gagal menjalankan cron cleanup.',
       },
       { status: 500 }
     );

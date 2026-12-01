@@ -20,6 +20,8 @@ import {
   Sparkles,
   Luggage,
   AlertCircle,
+  LogIn,
+  UserPlus,
 } from 'lucide-react';
 
 interface StasiunItem {
@@ -165,9 +167,12 @@ function HomeContent() {
   const [tanggal, setTanggal] = useState('');
   const [todayDate, setTodayDate] = useState('');
   const [tomorrowDate, setTomorrowDate] = useState('');
+  const [nowMs, setNowMs] = useState<number>(0);
   const [jumlahPenumpang, setJumlahPenumpang] = useState(1);
   const [kodeBookingInput, setKodeBookingInput] = useState('');
-  const [filterKelasBeranda, setFilterKelasBeranda] = useState<'SEMUA' | 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI'>('SEMUA');
+  const [filterKelasBeranda, setFilterKelasBeranda] = useState<
+    'SEMUA' | 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI'
+  >('SEMUA');
 
   const [loadingStasiun, setLoadingStasiun] = useState(true);
   const [loadingJadwal, setLoadingJadwal] = useState(true);
@@ -178,6 +183,7 @@ function HomeContent() {
     const todayWib = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const tomorrowWib = tomorrow.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    setNowMs(now.getTime());
     setTodayDate(todayWib);
     setTomorrowDate(tomorrowWib);
     setTanggal(todayWib);
@@ -244,7 +250,7 @@ function HomeContent() {
 
       setJadwalList(rows);
     } catch {
-      setErrorMsg('Gagal memuat jadwal perjalanan dari database. Silakan coba muat ulang.');
+      setErrorMsg('Gagal memuat jadwal perjalanan. Silakan coba muat ulang.');
     } finally {
       setLoadingJadwal(false);
     }
@@ -284,23 +290,30 @@ function HomeContent() {
     router.push(`/booking/${encodeURIComponent(cleaned)}`);
   };
 
-  // Ringkasan Railink Member & Tiket Riil dari Supabase
   const paidBookings = useMemo(
     () => userBookings.filter((b) => b.statusPembayaran === 'PAID'),
     [userBookings]
   );
   const pendingBookings = useMemo(
-    () => userBookings.filter((b) => b.statusPembayaran === 'PENDING'),
-    [userBookings]
+    () =>
+      userBookings.filter(
+        (b) =>
+          b.statusPembayaran === 'PENDING' &&
+          (nowMs === 0 || new Date(b.expiredAt).getTime() > nowMs)
+      ),
+    [userBookings, nowMs]
   );
   const railpoints = useMemo(
-    () => paidBookings.reduce((sum, b) => sum + Math.floor(Number(b.totalBayar) / 10000), 0),
+    () =>
+      paidBookings.reduce(
+        (sum, b) => sum + Math.floor(Number(b.totalBayar) / 10000),
+        0
+      ),
     [paidBookings]
   );
   const activePaidTicket = paidBookings[0] || null;
   const activePendingTicket = pendingBookings[0] || null;
 
-  // Rute populer real-time hasil agregasi dari jadwal Supabase
   const rutePopuler = useMemo(() => {
     const map = new Map<
       string,
@@ -330,7 +343,10 @@ function HomeContent() {
         });
       } else {
         existing.jumlahJadwal += 1;
-        if (minHarga > 0 && (existing.hargaTermurah === 0 || minHarga < existing.hargaTermurah)) {
+        if (
+          minHarga > 0 &&
+          (existing.hargaTermurah === 0 || minHarga < existing.hargaTermurah)
+        ) {
           existing.hargaTermurah = minHarga;
         }
       }
@@ -348,6 +364,14 @@ function HomeContent() {
           );
     return list.slice(0, 6);
   }, [jadwalList, filterKelasBeranda]);
+
+  const userRole = user?.role;
+  const quickGridColsClass =
+    !user || userRole === 'ADMIN'
+      ? 'lg:grid-cols-6'
+      : userRole === 'PETUGAS'
+        ? 'lg:grid-cols-5'
+        : 'sm:grid-cols-4 lg:grid-cols-4';
 
   return (
     <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-8 space-y-6">
@@ -371,7 +395,10 @@ function HomeContent() {
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-1.5">
                   <Award className="w-4 h-4 text-amber-400" />
                   <span>
-                    <strong className="text-amber-400 font-mono">{railpoints.toLocaleString('id-ID')}</strong> Railpoin
+                    <strong className="text-amber-400 font-mono">
+                      {railpoints.toLocaleString('id-ID')}
+                    </strong>{' '}
+                    Railpoin
                   </span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-1.5">
@@ -397,11 +424,11 @@ function HomeContent() {
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase text-amber-400">
-                      Menunggu Pembayaran • {activePendingTicket.kodeBooking}
+                      Menunggu Pembayaran {'\u2022'} {activePendingTicket.kodeBooking}
                     </p>
                     <p className="text-sm font-bold text-white truncate">
                       {activePendingTicket.jadwal.kereta.namaKereta} (
-                      {activePendingTicket.jadwal.rute.stasiunAsal.kodeStasiun} →{' '}
+                      {activePendingTicket.jadwal.rute.stasiunAsal.kodeStasiun} {'\u2192'}{' '}
                       {activePendingTicket.jadwal.rute.stasiunTujuan.kodeStasiun})
                     </p>
                     <p className="text-xs text-slate-300 font-mono">
@@ -409,7 +436,7 @@ function HomeContent() {
                     </p>
                   </div>
                   <Link
-                    href="/dashboard"
+                    href={`/pembayaran?kode=${encodeURIComponent(activePendingTicket.kodeBooking)}`}
                     className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition"
                   >
                     Bayar
@@ -419,15 +446,15 @@ function HomeContent() {
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase text-emerald-400">
-                      E-Tiket Aktif • {activePaidTicket.kodeBooking}
+                      E-Tiket Aktif {'\u2022'} {activePaidTicket.kodeBooking}
                     </p>
                     <p className="text-sm font-bold text-white truncate">
                       {activePaidTicket.jadwal.kereta.namaKereta} (
-                      {activePaidTicket.jadwal.rute.stasiunAsal.kodeStasiun} →{' '}
+                      {activePaidTicket.jadwal.rute.stasiunAsal.kodeStasiun} {'\u2192'}{' '}
                       {activePaidTicket.jadwal.rute.stasiunTujuan.kodeStasiun})
                     </p>
                     <p className="text-xs text-slate-300">
-                      {formatTanggalId(activePaidTicket.jadwal.waktuBerangkat)} •{' '}
+                      {formatTanggalId(activePaidTicket.jadwal.waktuBerangkat)} {'\u2022'}{' '}
                       {formatJamWib(activePaidTicket.jadwal.waktuBerangkat)}
                     </p>
                   </div>
@@ -707,7 +734,7 @@ function HomeContent() {
           </form>
         )}
 
-        {/* ISI TAB 3: DAFTAR STASIUN OPERASIONAL DARI SUPABASE */}
+        {/* ISI TAB 3: DAFTAR STASIUN OPERASIONAL */}
         {activeTab === 'STASIUN' && (
           <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5">
             {stasiunList.length === 0 ? (
@@ -727,7 +754,9 @@ function HomeContent() {
                     <span className="inline-block font-mono text-[11px] font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
                       {st.kodeStasiun}
                     </span>
-                    <p className="mt-1.5 text-xs font-bold text-white truncate">{st.namaStasiun}</p>
+                    <p className="mt-1.5 text-xs font-bold text-white truncate">
+                      {st.namaStasiun}
+                    </p>
                     <p className="text-[11px] text-slate-400 truncate">{st.kota}</p>
                   </button>
                 ))}
@@ -737,8 +766,8 @@ function HomeContent() {
         )}
       </section>
 
-      {/* 3. GRID LAYANAN CEPAT ALA ACCESS BY KAI */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 3. GRID LAYANAN CEPAT (DISESUAIKAN DENGAN ROLE PENGGUNA) */}
+      <section className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${quickGridColsClass}`}>
         <Link
           href="/jadwal"
           className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
@@ -780,7 +809,11 @@ function HomeContent() {
         </Link>
 
         <Link
-          href="/dashboard"
+          href={
+            activePendingTicket
+              ? `/pembayaran?kode=${encodeURIComponent(activePendingTicket.kodeBooking)}`
+              : '/dashboard'
+          }
           className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
         >
           <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
@@ -790,30 +823,60 @@ function HomeContent() {
           <p className="mt-0.5 text-xs text-slate-400">Konfirmasi lunas</p>
         </Link>
 
-        <Link
-          href="/petugas"
-          className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-emerald-500/50 hover:bg-slate-900"
-        >
-          <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-bold text-emerald-400">Gate Petugas</p>
-          <p className="mt-0.5 text-xs text-slate-400">Validasi boarding</p>
-        </Link>
+        {!user && (
+          <>
+            <Link
+              href="/login"
+              className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
+            >
+              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                <LogIn className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-bold text-white">Masuk Akun</p>
+              <p className="mt-0.5 text-xs text-slate-400">Akses tiket Anda</p>
+            </Link>
 
-        <Link
-          href="/admin"
-          className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
-        >
-          <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-bold text-amber-400">Portal Admin</p>
-          <p className="mt-0.5 text-xs text-slate-400">Rute, jadwal &amp; tarif</p>
-        </Link>
+            <Link
+              href="/register"
+              className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-emerald-500/50 hover:bg-slate-900"
+            >
+              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <UserPlus className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-bold text-white">Daftar Akun</p>
+              <p className="mt-0.5 text-xs text-slate-400">Buat akun member</p>
+            </Link>
+          </>
+        )}
+
+        {(userRole === 'PETUGAS' || userRole === 'ADMIN') && (
+          <Link
+            href="/petugas"
+            className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-emerald-500/50 hover:bg-slate-900"
+          >
+            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-bold text-emerald-400">Gate Petugas</p>
+            <p className="mt-0.5 text-xs text-slate-400">Validasi boarding</p>
+          </Link>
+        )}
+
+        {userRole === 'ADMIN' && (
+          <Link
+            href="/admin"
+            className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
+          >
+            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-bold text-amber-400">Portal Admin</p>
+            <p className="mt-0.5 text-xs text-slate-400">Rute, jadwal &amp; tarif</p>
+          </Link>
+        )}
       </section>
 
-      {/* 4. RUTE POPULER & TARIF TERBAIK (LIVE DARI SUPABASE) */}
+      {/* 4. RUTE POPULER & TARIF TERBAIK */}
       {rutePopuler.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -837,16 +900,18 @@ function HomeContent() {
                 <div>
                   <div className="flex items-center justify-between text-xs font-mono font-bold text-amber-400">
                     <span>
-                      {r.asal.kodeStasiun} → {r.tujuan.kodeStasiun}
+                      {r.asal.kodeStasiun} {'\u2192'} {r.tujuan.kodeStasiun}
                     </span>
                     <span className="text-slate-400 font-sans font-semibold">
                       {r.jumlahJadwal} Jadwal
                     </span>
                   </div>
                   <p className="mt-1.5 text-sm font-bold text-white">
-                    {r.asal.namaStasiun} – {r.tujuan.namaStasiun}
+                    {r.asal.namaStasiun} {'\u2013'} {r.tujuan.namaStasiun}
                   </p>
-                  <p className="text-xs text-slate-400 mt-0.5">Jarak tempuh {r.jarakKm} km</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Jarak tempuh {r.jarakKm} km
+                  </p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-slate-800 pt-2.5">
@@ -897,7 +962,7 @@ function HomeContent() {
               href="/jadwal"
               className="ml-1 text-xs sm:text-sm font-semibold text-amber-400 transition hover:text-amber-300"
             >
-              Semua Jadwal →
+              Semua Jadwal {'\u2192'}
             </Link>
           </div>
         </div>
@@ -949,7 +1014,7 @@ function HomeContent() {
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-slate-400">
-                        Jarak Tempuh: {Number(item.rute.jarakKm)} km • Estimasi Durasi:{' '}
+                        Jarak Tempuh: {Number(item.rute.jarakKm)} km {'\u2022'} Estimasi Durasi:{' '}
                         {hitungDurasi(item.waktuBerangkat, item.waktuTiba)}
                       </p>
                     </div>
@@ -967,7 +1032,7 @@ function HomeContent() {
                         </p>
                       </div>
 
-                      <div className="text-center text-slate-500 font-bold">→</div>
+                      <div className="text-center text-slate-500 font-bold">{'\u2192'}</div>
 
                       <div className="min-w-0 text-right">
                         <p className="text-sm font-bold text-white sm:text-base">

@@ -9,6 +9,8 @@ import {
   Mail,
   Phone,
   Lock,
+  Eye,
+  EyeOff,
   ArrowRight,
   AlertCircle,
   CheckCircle,
@@ -23,6 +25,8 @@ function RegisterForm() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -104,7 +108,7 @@ function RegisterForm() {
           </span>
         </Link>
         <p className="font-mono text-xs uppercase tracking-wider text-slate-400">
-          Daftar Akun Penumpang • Kelompok 14
+          Daftar Akun Penumpang {'\u2022'} Kelompok 14
         </p>
       </div>
 
@@ -190,13 +194,21 @@ function RegisterForm() {
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimal 6 karakter"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 text-base text-white placeholder:text-slate-600 focus:border-amber-500 focus:outline-none sm:text-sm"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-11 text-base text-white placeholder:text-slate-600 focus:border-amber-500 focus:outline-none sm:text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 transition-colors hover:text-amber-400"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
@@ -207,13 +219,29 @@ function RegisterForm() {
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
-                  type="password"
+                  type={showConfirmPassword ? 'text' : 'password'}
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Ulangi kata sandi"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 text-base text-white placeholder:text-slate-600 focus:border-amber-500 focus:outline-none sm:text-sm"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-11 text-base text-white placeholder:text-slate-600 focus:border-amber-500 focus:outline-none sm:text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={
+                    showConfirmPassword
+                      ? 'Sembunyikan konfirmasi kata sandi'
+                      : 'Lihat konfirmasi kata sandi'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 transition-colors hover:text-amber-400"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -227,10 +255,18 @@ function RegisterForm() {
             </button>
           </form>
 
-          <div className="border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
-            Sudah punya akun?{' '}
-            <Link href="/login" className="font-bold text-amber-400 hover:underline">
-              Masuk di sini
+          <div className="space-y-2 border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
+            <p>
+              Sudah punya akun?{' '}
+              <Link href="/login" className="font-bold text-amber-400 hover:underline">
+                Masuk di sini
+              </Link>
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 transition-colors hover:text-amber-400"
+            >
+              <span>{'\u2190'} Kembali ke Beranda Utama</span>
             </Link>
           </div>
         </div>

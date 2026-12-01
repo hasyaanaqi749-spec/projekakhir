@@ -7,6 +7,8 @@ import {
   Train,
   Mail,
   Lock,
+  Eye,
+  EyeOff,
   ArrowRight,
   CheckCircle,
   AlertCircle,
@@ -22,6 +24,7 @@ function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -120,7 +123,7 @@ function LoginForm() {
           </span>
         </Link>
         <p className="font-mono text-xs uppercase tracking-wider text-slate-400">
-          Sistem Informasi Kereta Api • Kelompok 14
+          Sistem Informasi Kereta Api {'\u2022'} Kelompok 14
         </p>
       </div>
 
@@ -188,13 +191,21 @@ function LoginForm() {
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder={'\u2022'.repeat(8)}
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 text-base text-white placeholder:text-slate-600 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-amber-500 sm:text-sm"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-11 text-base text-white placeholder:text-slate-600 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-amber-500 sm:text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 transition-colors hover:text-amber-400"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
@@ -277,7 +288,7 @@ function LoginForm() {
               href="/"
               className="inline-flex items-center gap-1 transition-colors hover:text-amber-400"
             >
-              <span>← Kembali ke Beranda Utama</span>
+              <span>{'\u2190'} Kembali ke Beranda Utama</span>
             </Link>
           </div>
         </div>

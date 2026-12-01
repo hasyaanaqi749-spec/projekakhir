@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
@@ -108,6 +108,10 @@ function JadwalContent() {
   const [tujuanId, setTujuanId] = useState(searchParams.get('tujuanId') || '');
   const [tanggal, setTanggal] = useState(searchParams.get('tanggal') || '');
   const [searchKereta, setSearchKereta] = useState('');
+  const [kelasFilter, setKelasFilter] = useState<
+    'SEMUA' | 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI'
+  >('SEMUA');
+  const [sortBy, setSortBy] = useState<'BERANGKAT' | 'TERMURAH'>('BERANGKAT');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -143,7 +147,9 @@ function JadwalContent() {
       }
       setJadwalList(Array.isArray(json) ? json : (json?.data ?? []));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Terjadi kesalahan saat memuat jadwal.');
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat memuat jadwal.'
+      );
     } finally {
       setLoading(false);
     }
@@ -153,14 +159,42 @@ function JadwalContent() {
     fetchJadwal();
   }, [fetchJadwal]);
 
-  const filteredJadwal = jadwalList.filter((item) => {
-    if (!searchKereta.trim()) return true;
-    const q = searchKereta.toLowerCase();
-    return (
-      item.kereta.namaKereta.toLowerCase().includes(q) ||
-      item.kereta.kodeKereta.toLowerCase().includes(q)
-    );
-  });
+  const filteredJadwal = useMemo(() => {
+    const q = searchKereta.trim().toLowerCase();
+    const list = jadwalList.filter((item) => {
+      if (q) {
+        const matchKereta =
+          item.kereta.namaKereta.toLowerCase().includes(q) ||
+          item.kereta.kodeKereta.toLowerCase().includes(q) ||
+          item.rute.stasiunAsal.namaStasiun.toLowerCase().includes(q) ||
+          item.rute.stasiunTujuan.namaStasiun.toLowerCase().includes(q);
+        if (!matchKereta) return false;
+      }
+      if (kelasFilter !== 'SEMUA') {
+        const kelasList = extractKelasList(item);
+        if (!kelasList.some((k) => k.kelas === kelasFilter)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'TERMURAH') {
+        const minA = Math.min(
+          ...extractKelasList(a).map((k) => k.harga || Number.MAX_SAFE_INTEGER)
+        );
+        const minB = Math.min(
+          ...extractKelasList(b).map((k) => k.harga || Number.MAX_SAFE_INTEGER)
+        );
+        return minA - minB;
+      }
+      return (
+        new Date(a.waktuBerangkat).getTime() -
+        new Date(b.waktuBerangkat).getTime()
+      );
+    });
+  }, [jadwalList, searchKereta, kelasFilter, sortBy]);
 
   const handleFilterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,17 +205,17 @@ function JadwalContent() {
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
       <div className="mb-6">
         <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-          Jadwal & Tarif Kereta Api
+          Jadwal &amp; Tarif Kereta Api
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Pilih jadwal perjalanan dan kelas layanan yang tersedia.
+          Pilih jadwal perjalanan, bandingkan tarif per kelas, dan tentukan kursi Anda.
         </p>
       </div>
 
       {/* Filter Bar Responsif */}
       <form
         onSubmit={handleFilterSubmit}
-        className="mb-6 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+        className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
       >
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -233,7 +267,7 @@ function JadwalContent() {
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Cari Kereta
+            Cari Kereta / Kota
           </label>
           <input
             type="text"
@@ -251,6 +285,40 @@ function JadwalContent() {
           Terapkan Filter
         </button>
       </form>
+
+      {/* Filter Kelas & Urutan */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {(['SEMUA', 'EKSEKUTIF', 'BISNIS', 'EKONOMI'] as const).map((kls) => (
+            <button
+              key={kls}
+              type="button"
+              onClick={() => setKelasFilter(kls)}
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                kelasFilter === kls
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              {kls === 'SEMUA' ? 'Semua Kelas' : kls}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-400">Urutkan:</span>
+          <select
+            value={sortBy}
+            onChange={(e) =>
+              setSortBy(e.target.value as 'BERANGKAT' | 'TERMURAH')
+            }
+            className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-500"
+          >
+            <option value="BERANGKAT">Berangkat Paling Awal</option>
+            <option value="TERMURAH">Tarif Termurah</option>
+          </select>
+        </div>
+      </div>
 
       {/* Hasil Jadwal */}
       {loading ? (
@@ -278,6 +346,7 @@ function JadwalContent() {
               setTujuanId('');
               setTanggal('');
               setSearchKereta('');
+              setKelasFilter('SEMUA');
             }}
             className="mt-4 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
           >
@@ -287,7 +356,9 @@ function JadwalContent() {
       ) : (
         <div className="space-y-4">
           {filteredJadwal.map((item) => {
-            const kelasList = extractKelasList(item);
+            const kelasList = extractKelasList(item).filter(
+              (k) => kelasFilter === 'SEMUA' || k.kelas === kelasFilter
+            );
             return (
               <div
                 key={item.id}
@@ -304,7 +375,7 @@ function JadwalContent() {
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-400">
-                      Jarak Tempuh: {Number(item.rute.jarakKm)} km • Estimasi Durasi:{' '}
+                      Jarak Tempuh: {Number(item.rute.jarakKm)} km {'\u2022'} Estimasi Durasi:{' '}
                       {hitungDurasi(item.waktuBerangkat, item.waktuTiba)}
                     </p>
                   </div>
@@ -322,7 +393,7 @@ function JadwalContent() {
                       </p>
                     </div>
 
-                    <div className="text-slate-500">→</div>
+                    <div className="text-slate-500">{'\u2192'}</div>
 
                     <div className="min-w-0 text-right">
                       <p className="text-sm font-bold text-white sm:text-base">
@@ -399,9 +470,6 @@ export default function JadwalPage() {
       >
         <JadwalContent />
       </Suspense>
-      <footer className="border-t border-slate-800 px-4 py-6 text-center text-xs text-slate-500">
-        © 2026 Railink KAI • Projek UAS Pemrograman Web - Kelompok 14
-      </footer>
     </div>
   );
 }

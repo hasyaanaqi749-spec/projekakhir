@@ -12,17 +12,16 @@ if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
 
 /**
  * 1. WORKER: Membatalkan tiket PENDING yang melewati 15 menit
- * Kursi otomatis terbebas karena status pemesanan berubah menjadi CANCELLED
+ * Menghapus detailTiket agar kursi otomatis terbebas kembali di peta kursi
  */
 export async function runCancelExpiredBookings() {
   const now = new Date();
 
-  // Cari semua pemesanan PENDING yang waktu expiredAt-nya sudah lewat
   const expiredList = await prisma.pemesanan.findMany({
     where: {
       statusPembayaran: 'PENDING',
       expiredAt: {
-        lt: now, // lt = less than (kurang dari waktu sekarang)
+        lt: now,
       },
     },
     select: {
@@ -36,17 +35,21 @@ export async function runCancelExpiredBookings() {
     return { cancelledCount: 0 };
   }
 
-  // Batalkan seluruh tiket expired secara atomic
   for (const item of expiredList) {
-    await prisma.pemesanan.update({
-      where: { id: item.id },
-      data: {
-        statusPembayaran: 'CANCELLED',
-        updatedAt: now,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.detailTiket.deleteMany({
+        where: { pemesananId: item.id },
+      });
+
+      await tx.pemesanan.update({
+        where: { id: item.id },
+        data: {
+          statusPembayaran: 'CANCELLED',
+          updatedAt: now,
+        },
+      });
     });
 
-    // Kirim Web Push Notification ke HP/Laptop user
     await notifyUserBookingCancelled(item.userId, item.kodeBooking);
   }
 

@@ -77,14 +77,14 @@ export async function GET() {
       })),
       ruteList: ruteRows.map((r) => ({
         id: r.id,
-        label: `${r.stasiunAsal.namaStasiun} (${r.stasiunAsal.kodeStasiun}) → ${r.stasiunTujuan.namaStasiun} (${r.stasiunTujuan.kodeStasiun})`,
+        label: `${r.stasiunAsal.namaStasiun} (${r.stasiunAsal.kodeStasiun}) \u2192 ${r.stasiunTujuan.namaStasiun} (${r.stasiunTujuan.kodeStasiun})`,
         jarakKm: Number(r.jarakKm),
       })),
     });
   } catch (error) {
     console.error('Error GET /api/admin/tarif:', error);
     return NextResponse.json(
-      { success: false, error: 'Gagal memuat data tarif dari Supabase.' },
+      { success: false, error: 'Gagal memuat data tarif.' },
       { status: 500 }
     );
   }
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: 'Tarif berhasil disimpan ke Supabase.',
+        message: 'Tarif berhasil disimpan.',
         data: { ...saved, harga: Number(saved.harga) },
       },
       { status: 201 }
@@ -174,7 +174,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Tarif berhasil diperbarui di Supabase.',
+      message: 'Tarif berhasil diperbarui.',
       data: { ...updated, harga: Number(updated.harga) },
     });
   } catch (error) {

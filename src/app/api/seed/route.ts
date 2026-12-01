@@ -1,9 +1,28 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireRole } from '@/lib/auth';
 import bcrypt from 'bcryptjs';
 import { KelasKereta } from '@prisma/client';
 
 export async function GET() {
+  if (process.env.NODE_ENV === 'production') {
+    try {
+      await requireRole(['ADMIN']);
+    } catch (authErr) {
+      const msg = authErr instanceof Error ? authErr.message : '';
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            msg === 'FORBIDDEN'
+              ? 'Akses ditolak. Khusus Admin.'
+              : 'Autentikasi Admin diperlukan.',
+        },
+        { status: msg === 'FORBIDDEN' ? 403 : 401 }
+      );
+    }
+  }
+
   const startTime = Date.now();
 
   try {
@@ -201,7 +220,7 @@ export async function GET() {
     const kolomKursi = ['A', 'B', 'C', 'D'];
 
     for (const dbGerbong of allGerbongs) {
-      if (dbGerbong._count.kursi > 0) continue; // Sudah punya kursi
+      if (dbGerbong._count.kursi > 0) continue;
       const specKereta = keretaReal.find((k) => k.kodeKereta === dbGerbong.kereta.kodeKereta);
       const specGerbong = specKereta?.gerbongs.find((g) => g.nomor === dbGerbong.nomorGerbong);
       const totalBaris = specGerbong?.baris || 10;
@@ -374,7 +393,7 @@ export async function GET() {
       skipDuplicates: true,
     });
 
-    // 8. Batch Insert Jadwal untuk 7 hari ke depan (dalam 1 query!)
+    // 8. Batch Insert Jadwal untuk 7 hari ke depan
     const now = new Date();
     const wibTodayStr = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
@@ -434,7 +453,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      message: `Data RIIL PT KAI berhasil disimpan ke Supabase dalam ${durasiDetik} detik!`,
+      message: `Data operasional PT KAI berhasil disiapkan dalam ${durasiDetik} detik.`,
       summary: {
         stasiun: allStasiun.length,
         kereta: allKereta.length,
@@ -442,12 +461,15 @@ export async function GET() {
         jadwalBaruDibuat: jadwalPayload.length,
       },
     });
-  } catch (error: any) {
-    console.error('Error seeding database:', error);
+  } catch (error: unknown) {
+    console.error('Error seeding data:', error);
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Gagal terhubung atau melakukan seed ke database Supabase.',
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Gagal menyiapkan data operasional kereta api.',
       },
       { status: 500 }
     );

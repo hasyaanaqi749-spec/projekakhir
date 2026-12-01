@@ -48,6 +48,30 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Otomatis lepaskan kursi dari pesanan PENDING yang telah melewati batas waktu 15 menit
+    const now = new Date();
+    const expiredOrders = await prisma.pemesanan.findMany({
+      where: {
+        jadwalId: jadwal.id,
+        statusPembayaran: 'PENDING',
+        expiredAt: { lt: now },
+      },
+      select: { id: true },
+    });
+
+    if (expiredOrders.length > 0) {
+      const expiredIds = expiredOrders.map((o) => o.id);
+      await prisma.$transaction(async (tx) => {
+        await tx.pemesanan.updateMany({
+          where: { id: { in: expiredIds } },
+          data: { statusPembayaran: 'CANCELLED' },
+        });
+        await tx.detailTiket.deleteMany({
+          where: { pemesananId: { in: expiredIds } },
+        });
+      });
+    }
+
     const tiketAktif = await prisma.detailTiket.findMany({
       where: {
         jadwalId: jadwal.id,

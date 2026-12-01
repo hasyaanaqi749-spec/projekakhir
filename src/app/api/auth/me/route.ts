@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, connection } from 'next/server';
+import { unstable_rethrow } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
@@ -7,6 +8,8 @@ const UUID_REGEX =
 
 export async function GET() {
   try {
+    await connection();
+
     const session = await getSessionUser();
     if (!session || !UUID_REGEX.test(session.id)) {
       return NextResponse.json(
@@ -38,6 +41,7 @@ export async function GET() {
       user: dbUser,
     });
   } catch (error) {
+    unstable_rethrow(error);
     console.error('Error GET /api/auth/me:', error);
     return NextResponse.json(
       { success: false, user: null },

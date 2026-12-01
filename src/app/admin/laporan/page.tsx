@@ -79,7 +79,7 @@ export default function LaporanPemesananPage() {
       });
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal terhubung ke database.'
+        err instanceof Error ? err.message : 'Gagal memuat data laporan.'
       );
     } finally {
       setLoading(false);
@@ -105,6 +105,52 @@ export default function LaporanPemesananPage() {
     return matchStatus && matchSearch;
   });
 
+  const handleExportCsv = () => {
+    const header = [
+      'Kode Booking',
+      'Tanggal',
+      'Pemesan',
+      'Email',
+      'Penumpang',
+      'Kereta',
+      'Rute',
+      'Total Bayar',
+      'Status',
+    ];
+    const escapeCell = (val: string | number) =>
+      `"${String(val).replace(/"/g, '""')}"`;
+
+    const rows = filteredData.map((item) => {
+      const passengerText = (item.penumpangList || [])
+        .map((p) => `${p.nama} (${p.kursi})`)
+        .join('; ');
+      return [
+        item.kodeBooking,
+        `${formatTanggal(item.createdAt)} WIB`,
+        item.pemesanNama,
+        item.pemesanEmail,
+        passengerText || item.pemesanNama,
+        item.namaKereta,
+        item.rute,
+        item.totalBayar,
+        item.statusPembayaran,
+      ]
+        .map(escapeCell)
+        .join(',');
+    });
+
+    const csv = [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `laporan-pemesanan-railink.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const totalPenumpangLunas = dataPemesanan
     .filter((d) => d.statusPembayaran === 'PAID')
     .reduce((sum, item) => sum + (item.penumpangList?.length || 1), 0);
@@ -118,7 +164,7 @@ export default function LaporanPemesananPage() {
             Laporan Pemesanan &amp; Keuangan
           </h1>
           <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-            Rekapitulasi penjualan tiket kereta api langsung dari Supabase (Kelompok 14).
+            Rekapitulasi transaksi penjualan tiket kereta api dan status pembayaran penumpang.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0 print:hidden">
@@ -129,6 +175,14 @@ export default function LaporanPemesananPage() {
             className="min-h-[42px] rounded-xl border border-slate-700 bg-slate-800 px-4 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
           >
             {loading ? 'Memuat...' : 'Refresh Data'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredData.length === 0}
+            className="min-h-[42px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          >
+            Unduh CSV
           </button>
           <button
             type="button"
@@ -168,7 +222,7 @@ export default function LaporanPemesananPage() {
             {totalPenumpangLunas} Kursi
           </p>
           <p className="mt-1 text-[11px] text-slate-500">
-            Tercatat di detail tiket Supabase
+            Total tiket penumpang lunas
           </p>
         </div>
 
@@ -229,7 +283,7 @@ export default function LaporanPemesananPage() {
       <div className="space-y-3 md:hidden">
         {loading ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">
-            Memuat laporan transaksi dari Supabase...
+            Memuat laporan transaksi...
           </div>
         ) : filteredData.length === 0 ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">
@@ -269,7 +323,7 @@ export default function LaporanPemesananPage() {
                   <p className="font-bold text-white">{order.pemesanNama}</p>
                 )}
                 <p className="mt-0.5 text-[11px] text-slate-400">
-                  {order.namaKereta} • {order.rute}
+                  {order.namaKereta} {'\u2022'} {order.rute}
                 </p>
               </div>
 
@@ -303,7 +357,7 @@ export default function LaporanPemesananPage() {
               {loading ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
-                    Memuat laporan transaksi dari Supabase...
+                    Memuat laporan transaksi...
                   </td>
                 </tr>
               ) : filteredData.length === 0 ? (

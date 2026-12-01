@@ -21,20 +21,24 @@ const createBookingSchema = z.object({
     .max(4, 'Maksimal 4 penumpang dalam 1 pemesanan.'),
 });
 
-// GET: Ambil riwayat pemesanan milik user login (atau berdasarkan kodeBooking)
+// GET: Ambil riwayat pemesanan milik user login (atau berdasarkan kodeBooking dengan proteksi hak akses)
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const kodeBooking = searchParams.get('kodeBooking');
 
   try {
-    let sessionUser: any = null;
-    try {
-      sessionUser = await getSessionUser();
-    } catch {
-      sessionUser = null;
-    }
+    const sessionUser = await getSessionUser();
+    const activeUserId = sessionUser?.id;
 
-    const activeUserId = sessionUser?.id || sessionUser?.userId;
+    if (!sessionUser || !activeUserId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Silakan login untuk melihat riwayat pemesanan Anda.',
+        },
+        { status: 401 }
+      );
+    }
 
     if (kodeBooking) {
       const booking = await prisma.pemesanan.findUnique({
@@ -68,6 +72,17 @@ export async function GET(request: NextRequest) {
         );
       }
 
+      const role = String(sessionUser.role || '').toUpperCase();
+      if (role !== 'ADMIN' && role !== 'PETUGAS' && booking.userId !== activeUserId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Akses ditolak. Anda hanya dapat melihat tiket milik sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+
       return NextResponse.json({
         success: true,
         data: {
@@ -75,13 +90,6 @@ export async function GET(request: NextRequest) {
           totalBayar: Number(booking.totalBayar),
         },
       });
-    }
-
-    if (!activeUserId) {
-      return NextResponse.json(
-        { success: false, error: 'Silakan login untuk melihat riwayat pemesanan Anda.' },
-        { status: 401 }
-      );
     }
 
     const bookings = await prisma.pemesanan.findMany({
@@ -116,38 +124,36 @@ export async function GET(request: NextRequest) {
         totalBayar: Number(b.totalBayar),
       })),
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error GET /api/pemesanan:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Gagal mengambil riwayat pemesanan.' },
+      {
+        success: false,
+        error:
+          error instanceof Error ? error.message : 'Gagal mengambil riwayat pemesanan.',
+      },
       { status: 500 }
     );
   }
 }
 
-// POST: Buat pemesanan tiket baru dan simpan ke database Supabase
+// POST: Buat pemesanan tiket baru secara atomik (Anti Double-Booking + Auto-Release Expired Locks)
 export async function POST(request: NextRequest) {
   try {
-    // 1. Validasi Autentikasi Server-Side
-    let sessionUser: any = null;
-    try {
-      sessionUser = await getSessionUser();
-    } catch {
-      sessionUser = null;
-    }
+    const sessionUser = await getSessionUser();
+    const activeUserId = sessionUser?.id;
 
-    const activeUserId = sessionUser?.id || sessionUser?.userId;
     if (!activeUserId) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Sesi login tidak ditemukan. Silakan masuk terlebih dahulu sebelum memesan tiket.',
+          error:
+            'Sesi login tidak ditemukan. Silakan masuk terlebih dahulu sebelum memesan tiket.',
         },
         { status: 401 }
       );
     }
 
-    // 2. Validasi Payload Request dengan Zod (Lapisan 2 Backend)
     const body = await request.json();
     const parsed = createBookingSchema.safeParse(body);
     if (!parsed.success) {
@@ -162,16 +168,17 @@ export async function POST(request: NextRequest) {
 
     const { jadwalId, kelas, penumpang } = parsed.data;
 
-    // Pastikan tidak ada kursi duplikat dalam satu request
     const kursiIds = penumpang.map((p) => p.kursiId);
     if (new Set(kursiIds).size !== kursiIds.length) {
       return NextResponse.json(
-        { success: false, error: 'Tidak boleh memilih kursi yang sama untuk dua penumpang.' },
+        {
+          success: false,
+          error: 'Tidak boleh memilih kursi yang sama untuk dua penumpang.',
+        },
         { status: 400 }
       );
     }
 
-    // 3. Cek Jadwal & Hitung Harga Asli dari Tabel Tarif di Database
     const jadwal = await prisma.jadwal.findUnique({
       where: { id: jadwalId },
       include: {
@@ -191,12 +198,14 @@ export async function POST(request: NextRequest) {
     const tarifKelas = jadwal.rute.tarif.find((t) => t.kelas === kelas);
     if (!tarifKelas) {
       return NextResponse.json(
-        { success: false, error: `Tarif untuk kelas ${kelas} pada rute ini tidak tersedia.` },
+        {
+          success: false,
+          error: `Tarif untuk kelas ${kelas} pada rute ini tidak tersedia.`,
+        },
         { status: 400 }
       );
     }
 
-    // Validasi bahwa kursi yang dipilih memang milik kereta & kelas pada jadwal tersebut
     const kursiRecords = await prisma.kursi.findMany({
       where: {
         id: { in: kursiIds },
@@ -211,7 +220,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Salah satu kursi tidak sesuai dengan kereta atau kelas yang dipilih.',
+          error:
+            'Salah satu kursi tidak sesuai dengan kereta atau kelas yang dipilih.',
         },
         { status: 400 }
       );
@@ -220,10 +230,31 @@ export async function POST(request: NextRequest) {
     const hargaSatuan = Number(tarifKelas.harga);
     const totalBayar = hargaSatuan * penumpang.length;
     const kodeBooking = `RLK-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-    const expiredAt = new Date(Date.now() + 15 * 60 * 1000); // 15 menit batas bayar
+    const now = new Date();
+    const expiredAt = new Date(now.getTime() + 15 * 60 * 1000);
 
-    // 4. Simpan Secara Atomik via Transaksi PostgreSQL (Anti Race-Condition)
     const createdBooking = await prisma.$transaction(async (tx) => {
+      // Lepaskan kursi dari pemesanan PENDING yang sudah melewati batas waktu bayar (15 menit)
+      const expiredPending = await tx.pemesanan.findMany({
+        where: {
+          jadwalId,
+          statusPembayaran: 'PENDING',
+          expiredAt: { lt: now },
+        },
+        select: { id: true },
+      });
+
+      if (expiredPending.length > 0) {
+        const expiredIds = expiredPending.map((o) => o.id);
+        await tx.pemesanan.updateMany({
+          where: { id: { in: expiredIds } },
+          data: { statusPembayaran: 'CANCELLED' },
+        });
+        await tx.detailTiket.deleteMany({
+          where: { pemesananId: { in: expiredIds } },
+        });
+      }
+
       // Cek ketersediaan kursi di dalam transaksi
       const bentrok = await tx.detailTiket.findFirst({
         where: {
@@ -286,7 +317,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: 'Pemesanan tiket berhasil disimpan ke database.',
+        message: 'Pemesanan tiket berhasil dibuat.',
         data: {
           ...createdBooking,
           totalBayar: Number(createdBooking.totalBayar),
@@ -294,25 +325,32 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error?.message?.startsWith('CONFLICT:')) {
+  } catch (error: unknown) {
+    const errObj = error as { message?: string; code?: string };
+    if (errObj?.message?.startsWith('CONFLICT:')) {
       return NextResponse.json(
-        { success: false, error: error.message.replace('CONFLICT:', '') },
+        { success: false, error: errObj.message.replace('CONFLICT:', '') },
         { status: 409 }
       );
     }
 
-    // Tangkap unique constraint violation PostgreSQL (idx_anti_double_booking)
-    if (error?.code === 'P2002') {
+    if (errObj?.code === 'P2002') {
       return NextResponse.json(
-        { success: false, error: 'Kursi yang dipilih sudah terpesan oleh pengguna lain.' },
+        {
+          success: false,
+          error: 'Kursi yang dipilih sudah terpesan oleh pengguna lain.',
+        },
         { status: 409 }
       );
     }
 
     console.error('Error POST /api/pemesanan:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Gagal menyimpan pemesanan tiket.' },
+      {
+        success: false,
+        error:
+          error instanceof Error ? error.message : 'Gagal menyimpan pemesanan tiket.',
+      },
       { status: 500 }
     );
   }

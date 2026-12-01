@@ -1,17 +1,41 @@
 import { NextResponse } from 'next/server';
+import { Prisma, StatusBayar } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { requireRole } from '@/lib/auth';
+
+async function checkAdmin() {
+  try {
+    await requireRole(['ADMIN']);
+    return null;
+  } catch (authErr) {
+    const msg = authErr instanceof Error ? authErr.message : '';
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          msg === 'FORBIDDEN'
+            ? 'Akses ditolak. Khusus Admin.'
+            : 'Silakan login sebagai Admin.',
+      },
+      { status: msg === 'FORBIDDEN' ? 403 : 401 }
+    );
+  }
+}
 
 // GET: Mengambil seluruh riwayat pemesanan tiket untuk admin
 export async function GET(request: Request) {
+  const denied = await checkAdmin();
+  if (denied) return denied;
+
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const search = searchParams.get('search');
 
-    const whereClause: any = {};
+    const whereClause: Prisma.PemesananWhereInput = {};
 
     if (status && status !== 'SEMUA') {
-      whereClause.statusPembayaran = status;
+      whereClause.statusPembayaran = status as StatusBayar;
     }
 
     if (search) {
@@ -62,17 +86,24 @@ export async function GET(request: Request) {
       success: true,
       data: bookings,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error GET /api/admin/bookings:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Gagal mengambil data pemesanan.' },
+      {
+        success: false,
+        error:
+          error instanceof Error ? error.message : 'Gagal mengambil data pemesanan.',
+      },
       { status: 500 }
     );
   }
 }
 
-// POST: Membuat atau seeding data pemesanan tiket baru
+// POST: Membuat data pemesanan tiket baru oleh Admin
 export async function POST(request: Request) {
+  const denied = await checkAdmin();
+  if (denied) return denied;
+
   try {
     const body = await request.json();
     const {
@@ -84,113 +115,45 @@ export async function POST(request: Request) {
       totalBayar,
     } = body;
 
-    // Pastikan user ada
     let targetUserId = userId;
     if (!targetUserId) {
       const defaultUser = await prisma.user.findFirst();
       if (!defaultUser) {
         return NextResponse.json(
-          { success: false, error: 'Belum ada data user di database.' },
+          { success: false, error: 'Belum ada data user terdaftar.' },
           { status: 400 }
         );
       }
       targetUserId = defaultUser.id;
     }
 
-    // Pastikan jadwal ada
     let targetJadwalId = jadwalId;
     if (!targetJadwalId) {
       const defaultJadwal = await prisma.jadwal.findFirst();
       if (!defaultJadwal) {
-        // Buat stasiun, rute, kereta dan jadwal sampel jika database masih kosong
-        const stasiunAsal = await prisma.stasiun.upsert({
-          where: { kodeStasiun: 'GMR' },
-          update: {},
-          create: { kodeStasiun: 'GMR', namaStasiun: 'Gambir', kota: 'Jakarta Pusat' },
-        });
-
-        const stasiunTujuan = await prisma.stasiun.upsert({
-          where: { kodeStasiun: 'SBI' },
-          update: {},
-          create: { kodeStasiun: 'SBI', namaStasiun: 'Surabaya Pasarturi', kota: 'Surabaya' },
-        });
-
-        const rute = await prisma.rute.upsert({
-          where: {
-            stasiunAsalId_stasiunTujuanId: {
-              stasiunAsalId: stasiunAsal.id,
-              stasiunTujuanId: stasiunTujuan.id,
-            },
-          },
-          update: {},
-          create: {
-            stasiunAsalId: stasiunAsal.id,
-            stasiunTujuanId: stasiunTujuan.id,
-            jarakKm: 720.5,
-          },
-        });
-
-        const kereta = await prisma.kereta.upsert({
-          where: { kodeKereta: 'ABA-01' },
-          update: {},
-          create: {
-            namaKereta: 'Argo Bromo Anggrek',
-            kodeKereta: 'ABA-01',
-          },
-        });
-
-        const newJadwal = await prisma.jadwal.create({
-          data: {
-            keretaId: kereta.id,
-            ruteId: rute.id,
-            waktuBerangkat: new Date(Date.now() + 3600000 * 24),
-            waktuTiba: new Date(Date.now() + 3600000 * 32),
-          },
-        });
-        targetJadwalId = newJadwal.id;
-      } else {
-        targetJadwalId = defaultJadwal.id;
+        return NextResponse.json(
+          { success: false, error: 'Belum ada jadwal kereta tersedia.' },
+          { status: 400 }
+        );
       }
+      targetJadwalId = defaultJadwal.id;
     }
 
-    // Pastikan kursi ada
     let targetKursiId = kursiId;
     if (!targetKursiId) {
       const defaultKursi = await prisma.kursi.findFirst();
       if (!defaultKursi) {
-        const targetKereta = await prisma.kereta.findFirst();
-        if (!targetKereta) {
-          throw new Error('Data kereta tidak ditemukan.');
-        }
-
-        const gerbong = await prisma.gerbong.create({
-          data: {
-            keretaId: targetKereta.id,
-            namaGerbong: 'Eksekutif 1',
-            nomorGerbong: 1,
-            kelas: 'EKSEKUTIF',
-          },
-        });
-
-        const kursiBaru = await prisma.kursi.create({
-          data: {
-            gerbongId: gerbong.id,
-            nomorKursi: '1A',
-          },
-        });
-        targetKursiId = kursiBaru.id;
-      } else {
-        targetKursiId = defaultKursi.id;
+        return NextResponse.json(
+          { success: false, error: 'Belum ada data kursi tersedia.' },
+          { status: 400 }
+        );
       }
+      targetKursiId = defaultKursi.id;
     }
 
-    // Generate kode booking unik format RLK-XXXXX
     const kodeBooking = `RLK-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
-    // Waktu kedaluwarsa: 15 menit dari waktu pemesanan sesuai requirement
     const expiredAt = new Date(Date.now() + 15 * 60 * 1000);
 
-    // Simpan transaksi pemesanan lengkap dengan expiredAt
     const result = await prisma.pemesanan.create({
       data: {
         kodeBooking,
@@ -202,7 +165,7 @@ export async function POST(request: Request) {
         detailTiket: {
           create: {
             jadwalId: targetJadwalId,
-            penumpangNama: penumpangNama || 'Budi Santoso',
+            penumpangNama: penumpangNama || 'Penumpang Railink',
             penumpangIdentitas: penumpangIdentitas || '3201234567890001',
             kursiId: targetKursiId,
             statusTiket: 'BOOKED',
@@ -219,10 +182,14 @@ export async function POST(request: Request) {
       message: 'Pemesanan berhasil dibuat.',
       data: result,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error POST /api/admin/bookings:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Gagal membuat pemesanan tiket.' },
+      {
+        success: false,
+        error:
+          error instanceof Error ? error.message : 'Gagal membuat pemesanan tiket.',
+      },
       { status: 500 }
     );
   }
