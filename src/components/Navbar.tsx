@@ -47,7 +47,7 @@ function NavbarContent() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {
-      // Abaikan error network, tetap bersihkan state client
+      // Abaikan error jaringan saat logout
     }
     setUser(null);
     setMobileMenuOpen(false);
@@ -60,8 +60,12 @@ function NavbarContent() {
     { href: '/jadwal', label: 'Cari Tiket' },
     { href: '/dashboard', label: 'Tiket Saya' },
     { href: '/tiket', label: 'Cek E-Tiket' },
-    { href: '/petugas', label: 'Gate Petugas' },
-    { href: '/admin', label: 'Portal Admin' },
+    ...(user?.role === 'PETUGAS' || user?.role === 'ADMIN'
+      ? [{ href: '/petugas', label: 'Gate Petugas' }]
+      : []),
+    ...(user?.role === 'ADMIN'
+      ? [{ href: '/admin', label: 'Portal Admin' }]
+      : []),
   ];
 
   const isActive = (href: string) => {
@@ -70,7 +74,7 @@ function NavbarContent() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-slate-800 bg-slate-950/95 backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-slate-800 bg-slate-950/95 backdrop-blur-md print:hidden">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         {/* Brand */}
         <Link href="/" className="flex min-w-0 items-center gap-3">
@@ -146,7 +150,7 @@ function NavbarContent() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 cursor-pointer"
                 >
                   Keluar
                 </button>
@@ -169,7 +173,6 @@ function NavbarContent() {
             )}
           </div>
 
-          {/* Mobile Hamburger Button */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -217,7 +220,7 @@ function NavbarContent() {
               <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-white">{user.nama}</p>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  <p className="truncate text-[11px] font-bold uppercase tracking-wider text-amber-400">
                     {user.role} • {user.email}
                   </p>
                 </div>
@@ -257,9 +260,7 @@ function NavbarContent() {
 export function Navbar() {
   return (
     <Suspense
-      fallback={
-        <div className="h-16 w-full border-b border-slate-800 bg-slate-950" />
-      }
+      fallback={<div className="h-16 w-full border-b border-slate-800 bg-slate-950" />}
     >
       <NavbarContent />
     </Suspense>
