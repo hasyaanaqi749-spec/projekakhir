@@ -185,6 +185,7 @@ export default function PortalPetugasPage() {
   const totalCount = tripFilteredTickets.length;
   const boardedCount = tripFilteredTickets.filter((t) => t.statusTiket === 'BOARDED').length;
   const unboardedCount = totalCount - boardedCount;
+  const boardedPercent = totalCount > 0 ? Math.round((boardedCount / totalCount) * 100) : 0;
 
   const selectedTripInfo = assignedTrips.find((tr) => tr.id === selectedJadwalId) || null;
 
@@ -313,7 +314,7 @@ export default function PortalPetugasPage() {
               </h2>
               <p className="mt-0.5 text-xs text-slate-400">
                 {selectedTripInfo
-                  ? `${selectedTripInfo.namaKereta} (${selectedTripInfo.kodeKereta}) • ${selectedTripInfo.rute}`
+                  ? `${selectedTripInfo.namaKereta} (${selectedTripInfo.kodeKereta}) ${'\u2022'} ${selectedTripInfo.rute}`
                   : 'Menampilkan seluruh manifest penumpang bertiket lunas.'}
               </p>
             </div>
@@ -326,10 +327,27 @@ export default function PortalPetugasPage() {
                 <Clock className="w-3.5 h-3.5" /> Belum: {unboardedCount}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-300">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Boarded: {boardedCount}
+                <CheckCircle2 className="w-3.5 h-3.5" /> Boarded: {boardedCount} ({boardedPercent}%)
               </span>
             </div>
           </div>
+
+          {totalCount > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                <span>Progres Boarding Keberangkatan</span>
+                <span className="font-mono text-emerald-400">
+                  {boardedCount}/{totalCount} ({boardedPercent}%)
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-950 border border-slate-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${boardedPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Search & Filter Status */}
           <div className="flex flex-col sm:flex-row gap-3 justify-between">
@@ -397,23 +415,34 @@ export default function PortalPetugasPage() {
                             NIK: {t.penumpangIdentitas || t.nik || t.identitas}
                           </span>
                         )}
+                        {t.kelas && (
+                          <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                            {t.kelas}
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                         <span>
                           Kode:{' '}
                           <strong className="font-mono text-amber-400">{bookingCode}</strong>
                         </span>
-                        <span>•</span>
+                        <span>{'\u2022'}</span>
                         <span>
                           Kursi:{' '}
                           <strong className="font-semibold text-white">{seatNumber}</strong> ({carriage})
                         </span>
                         {t.namaKereta && (
                           <>
-                            <span>•</span>
+                            <span>{'\u2022'}</span>
                             <span className="text-emerald-400 font-medium">
                               {t.namaKereta} ({t.rute})
                             </span>
+                          </>
+                        )}
+                        {t.waktuBerangkat && (
+                          <>
+                            <span>{'\u2022'}</span>
+                            <span>{formatWib(t.waktuBerangkat)}</span>
                           </>
                         )}
                       </div>
@@ -432,7 +461,7 @@ export default function PortalPetugasPage() {
                           disabled={isUpdating}
                           className="flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 sm:w-auto"
                         >
-                          {isUpdating ? 'Memproses...' : 'Validasi Check-in →'}
+                          {isUpdating ? 'Memproses...' : `Validasi Check-in ${'\u2192'}`}
                         </button>
                       )}
                     </div>

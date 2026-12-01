@@ -2,13 +2,23 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Ticket, Search, Clock, QrCode, Award, CheckCircle2 } from 'lucide-react';
+import {
+  Ticket,
+  Search,
+  Clock,
+  QrCode,
+  Award,
+  CheckCircle2,
+  Train,
+  AlertTriangle,
+} from 'lucide-react';
 
 interface BookingSummary {
   id: string;
   kodeBooking: string;
   statusPembayaran: 'PENDING' | 'PAID' | 'CANCELLED';
   totalBayar: number | string;
+  expiredAt?: string;
   createdAt: string;
   jadwal: {
     waktuBerangkat: string;
@@ -23,9 +33,19 @@ interface BookingSummary {
     id: string;
     penumpangNama: string;
     statusTiket: 'BOOKED' | 'BOARDED';
-    kursi?: { nomorKursi: string };
+    kursi?: {
+      nomorKursi: string;
+      gerbong?: { namaGerbong: string; kelas: string };
+    };
   }>;
 }
+
+const TAB_LIST = [
+  { id: 'SEMUA', label: 'Semua' },
+  { id: 'PAID', label: 'Tiket Aktif' },
+  { id: 'PENDING', label: 'Menunggu Bayar' },
+  { id: 'CANCELLED', label: 'Dibatalkan' },
+] as const;
 
 function formatRupiah(nominal: number | string) {
   return new Intl.NumberFormat('id-ID', {
@@ -35,12 +55,19 @@ function formatRupiah(nominal: number | string) {
   }).format(Number(nominal));
 }
 
-function formatJadwalWib(iso: string) {
+function formatTanggalWib(iso: string) {
+  return new Date(iso).toLocaleDateString('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  });
+}
+
+function formatJamWib(iso: string) {
   return (
-    new Date(iso).toLocaleString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
+    new Date(iso).toLocaleTimeString('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
@@ -55,8 +82,10 @@ function DashboardContent() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [needLogin, setNeedLogin] = useState(false);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
+    setNowMs(Date.now());
     const loadBookings = async () => {
       setLoading(true);
       try {
@@ -76,17 +105,33 @@ function DashboardContent() {
     loadBookings();
   }, []);
 
+  useEffect(() => {
+    const hasPending = bookings.some((b) => b.statusPembayaran === 'PENDING');
+    if (!hasPending) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [bookings]);
+
   const stats = useMemo(() => {
     const paid = bookings.filter((b) => b.statusPembayaran === 'PAID');
     const pending = bookings.filter((b) => b.statusPembayaran === 'PENDING');
+    const cancelled = bookings.filter((b) => b.statusPembayaran === 'CANCELLED');
     const poin = paid.reduce((acc, b) => acc + Math.floor(Number(b.totalBayar) / 10000), 0);
     return {
       total: bookings.length,
       paidCount: paid.length,
       pendingCount: pending.length,
+      cancelledCount: cancelled.length,
       poin,
     };
   }, [bookings]);
+
+  const tabCount = (id: string) => {
+    if (id === 'PAID') return stats.paidCount;
+    if (id === 'PENDING') return stats.pendingCount;
+    if (id === 'CANCELLED') return stats.cancelledCount;
+    return stats.total;
+  };
 
   const filtered = bookings.filter((b) => {
     const matchStatus = filterStatus === 'SEMUA' ? true : b.statusPembayaran === filterStatus;
@@ -95,6 +140,8 @@ function DashboardContent() {
       !q ||
       b.kodeBooking.toLowerCase().includes(q) ||
       b.jadwal.kereta.namaKereta.toLowerCase().includes(q) ||
+      b.jadwal.rute.stasiunAsal.namaStasiun.toLowerCase().includes(q) ||
+      b.jadwal.rute.stasiunTujuan.namaStasiun.toLowerCase().includes(q) ||
       b.detailTiket.some((t) => t.penumpangNama.toLowerCase().includes(q));
     return matchStatus && matchQuery;
   });
@@ -161,24 +208,24 @@ function DashboardContent() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kode booking, kereta, nama..."
+              placeholder="Cari kode booking, rute, kereta..."
               className="w-full rounded-xl border border-slate-800 bg-slate-900 pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
             />
           </div>
 
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {['SEMUA', 'PAID', 'PENDING', 'CANCELLED'].map((st) => (
+            {TAB_LIST.map((tab) => (
               <button
-                key={st}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilterStatus(st)}
+                onClick={() => setFilterStatus(tab.id)}
                 className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
-                  filterStatus === st
+                  filterStatus === tab.id
                     ? 'bg-amber-500 text-slate-950'
                     : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                {st}
+                {tab.label} ({tabCount(tab.id)})
               </button>
             ))}
           </div>
@@ -214,79 +261,141 @@ function DashboardContent() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:flex-row sm:items-center sm:p-5"
-            >
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-extrabold text-amber-400">
-                    {item.kodeBooking}
-                  </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                      item.statusPembayaran === 'PAID'
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : item.statusPembayaran === 'CANCELLED'
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'bg-amber-500/20 text-amber-300'
-                    }`}
-                  >
-                    {item.statusPembayaran}
-                  </span>
-                </div>
-                <p className="text-base font-bold text-white">
-                  {item.jadwal.kereta.namaKereta} ({item.jadwal.kereta.kodeKereta})
-                </p>
-                <p className="text-xs text-slate-300">
-                  {item.jadwal.rute.stasiunAsal.namaStasiun} ({item.jadwal.rute.stasiunAsal.kodeStasiun}) →{' '}
-                  {item.jadwal.rute.stasiunTujuan.namaStasiun} ({item.jadwal.rute.stasiunTujuan.kodeStasiun}) •{' '}
-                  {formatJadwalWib(item.jadwal.waktuBerangkat)}
-                </p>
-                <p className="text-xs text-slate-400 truncate">
-                  Penumpang:{' '}
-                  {item.detailTiket
-                    .map((t) =>
-                      t.kursi?.nomorKursi
-                        ? `${t.penumpangNama} (${t.kursi.nomorKursi})`
-                        : t.penumpangNama
-                    )
-                    .join(', ')}
-                </p>
-              </div>
+          {filtered.map((item) => {
+            const allBoarded =
+              item.statusPembayaran === 'PAID' &&
+              item.detailTiket.length > 0 &&
+              item.detailTiket.every((t) => t.statusTiket === 'BOARDED');
 
-              <div className="flex flex-col gap-2 sm:items-end shrink-0">
-                <p className="text-base font-extrabold text-amber-400 font-mono">
-                  {formatRupiah(item.totalBayar)}
-                </p>
-                {item.statusPembayaran === 'PENDING' ? (
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/pembayaran?kode=${encodeURIComponent(item.kodeBooking)}`}
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 transition"
+            const remainSec =
+              item.statusPembayaran === 'PENDING' && item.expiredAt && nowMs !== null
+                ? Math.max(0, Math.floor((new Date(item.expiredAt).getTime() - nowMs) / 1000))
+                : null;
+            const isExpiredPending = remainSec !== null && remainSec <= 0;
+
+            return (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:flex-row sm:items-center sm:p-5"
+              >
+                <div className="space-y-2 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-extrabold text-amber-400">
+                      {item.kodeBooking}
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        item.statusPembayaran === 'PAID'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : item.statusPembayaran === 'CANCELLED' || isExpiredPending
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : 'bg-amber-500/20 text-amber-300'
+                      }`}
                     >
-                      Bayar Sekarang
-                    </Link>
+                      {isExpiredPending ? 'KEDALUWARSA' : item.statusPembayaran}
+                    </span>
+                    {item.statusPembayaran === 'PAID' && (
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          allBoarded
+                            ? 'bg-sky-500/20 text-sky-300'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {allBoarded ? 'Sudah Boarding' : 'Siap Berangkat'}
+                      </span>
+                    )}
+                    {item.statusPembayaran === 'PENDING' &&
+                      remainSec !== null &&
+                      !isExpiredPending && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                          <Clock className="w-3 h-3" />
+                          {String(Math.floor(remainSec / 60)).padStart(2, '0')}:
+                          {String(remainSec % 60).padStart(2, '0')}
+                        </span>
+                      )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Train className="w-4 h-4 text-amber-400 shrink-0" />
+                    <p className="text-base font-bold text-white">
+                      {item.jadwal.kereta.namaKereta} ({item.jadwal.kereta.kodeKereta})
+                    </p>
+                    <span className="text-xs text-slate-400">
+                      {'\u2022'} {formatTanggalWib(item.jadwal.waktuBerangkat)}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-300">
+                    {item.jadwal.rute.stasiunAsal.namaStasiun} (
+                    {item.jadwal.rute.stasiunAsal.kodeStasiun}){' '}
+                    <span className="text-amber-400 font-semibold">
+                      {formatJamWib(item.jadwal.waktuBerangkat)}
+                    </span>{' '}
+                    {'\u2192'} {item.jadwal.rute.stasiunTujuan.namaStasiun} (
+                    {item.jadwal.rute.stasiunTujuan.kodeStasiun}){' '}
+                    <span className="text-amber-400 font-semibold">
+                      {formatJamWib(item.jadwal.waktuTiba)}
+                    </span>
+                  </p>
+
+                  <p className="text-xs text-slate-400 truncate">
+                    Penumpang:{' '}
+                    {item.detailTiket
+                      .map((t) =>
+                        t.kursi?.nomorKursi
+                          ? `${t.penumpangNama} (${t.kursi.nomorKursi})`
+                          : t.penumpangNama
+                      )
+                      .join(', ')}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:items-end shrink-0">
+                  <p className="text-base font-extrabold text-amber-400 font-mono">
+                    {formatRupiah(item.totalBayar)}
+                  </p>
+                  {item.statusPembayaran === 'PENDING' && !isExpiredPending ? (
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/pembayaran?kode=${encodeURIComponent(item.kodeBooking)}`}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 transition"
+                      >
+                        Bayar Sekarang
+                      </Link>
+                      <Link
+                        href={`/booking/${encodeURIComponent(item.kodeBooking)}`}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 transition"
+                      >
+                        Detail
+                      </Link>
+                    </div>
+                  ) : isExpiredPending || item.statusPembayaran === 'CANCELLED' ? (
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-rose-300">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Dibatalkan
+                      </span>
+                      <Link
+                        href="/jadwal"
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 transition"
+                      >
+                        Pesan Ulang
+                      </Link>
+                    </div>
+                  ) : (
                     <Link
                       href={`/booking/${encodeURIComponent(item.kodeBooking)}`}
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 transition"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition"
                     >
-                      Detail
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>Buka E-Tiket &amp; QR</span>
                     </Link>
-                  </div>
-                ) : (
-                  <Link
-                    href={`/booking/${encodeURIComponent(item.kodeBooking)}`}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>Buka E-Tiket &amp; QR</span>
-                  </Link>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </main>

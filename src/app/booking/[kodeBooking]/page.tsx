@@ -3,7 +3,17 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { QrCode, Printer, Train, Clock, CheckCircle2, Lock } from 'lucide-react';
+import {
+  QrCode,
+  Printer,
+  Train,
+  Clock,
+  CheckCircle2,
+  Lock,
+  Copy,
+  Check,
+  Info,
+} from 'lucide-react';
 
 interface DetailTiketItem {
   id: string;
@@ -123,6 +133,7 @@ function BookingDetailContent() {
   const [booking, setBooking] = useState<BookingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     if (!kodeBooking) return;
@@ -152,6 +163,17 @@ function BookingDetailContent() {
     [booking?.kodeBooking, kodeBooking]
   );
 
+  const handleCopyKode = async () => {
+    if (!booking?.kodeBooking) return;
+    try {
+      await navigator.clipboard.writeText(booking.kodeBooking);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12 text-center text-sm text-slate-400">
@@ -177,6 +199,10 @@ function BookingDetailContent() {
   }
 
   const kelasUtama = booking.detailTiket[0]?.kursi?.gerbong?.kelas || 'KOMERSIAL';
+  const allBoarded =
+    booking.statusPembayaran === 'PAID' &&
+    booking.detailTiket.length > 0 &&
+    booking.detailTiket.every((t) => t.statusTiket === 'BOARDED');
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
@@ -187,33 +213,48 @@ function BookingDetailContent() {
             <p className="text-[11px] font-extrabold uppercase tracking-widest opacity-80">
               Railink Official E-Tiket &amp; Boarding Pass
             </p>
-            <h1 className="text-2xl font-black tracking-wider sm:text-3xl font-mono">
-              {booking.kodeBooking}
-            </h1>
+            <div className="mt-0.5 flex items-center gap-2">
+              <h1 className="text-2xl font-black tracking-wider sm:text-3xl font-mono">
+                {booking.kodeBooking}
+              </h1>
+              <button
+                type="button"
+                onClick={handleCopyKode}
+                title="Salin kode booking"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-950/15 px-2 py-1 text-[11px] font-bold hover:bg-slate-950/25 transition cursor-pointer print:hidden"
+              >
+                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedCode ? 'Disalin' : 'Salin'}</span>
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-xl bg-slate-950/15 px-3 py-1.5 text-xs font-extrabold uppercase">
               {kelasUtama}
             </span>
             <span
               className={`inline-flex rounded-xl px-3.5 py-1.5 text-xs font-extrabold ${
-                booking.statusPembayaran === 'PAID'
-                  ? 'bg-emerald-950 text-emerald-300'
-                  : booking.statusPembayaran === 'CANCELLED'
-                    ? 'bg-rose-950 text-rose-300'
-                    : 'bg-slate-950 text-amber-400'
+                allBoarded
+                  ? 'bg-sky-950 text-sky-300'
+                  : booking.statusPembayaran === 'PAID'
+                    ? 'bg-emerald-950 text-emerald-300'
+                    : booking.statusPembayaran === 'CANCELLED'
+                      ? 'bg-rose-950 text-rose-300'
+                      : 'bg-slate-950 text-amber-400'
               }`}
             >
-              {booking.statusPembayaran === 'PAID'
-                ? 'LUNAS • SIAP BOARDING'
-                : booking.statusPembayaran}
+              {allBoarded
+                ? 'SUDAH BOARDING'
+                : booking.statusPembayaran === 'PAID'
+                  ? `LUNAS ${'\u2022'} SIAP BOARDING`
+                  : booking.statusPembayaran}
             </span>
           </div>
         </div>
 
         <div className="p-5 sm:p-6 space-y-6">
           {/* Info Kereta + QR Code Boarding */}
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5 items-center border-b border-slate-800 pb-5 print:border-slate-300">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5 items-center border-b border-dashed border-slate-700 pb-6 print:border-slate-300">
             <div className="space-y-4">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -225,11 +266,14 @@ function BookingDetailContent() {
                     </span>
                   </h2>
                 </div>
-                <p className="mt-1 text-xs text-slate-400 print:text-slate-600 flex items-center gap-1.5">
+                <p className="mt-1 text-xs text-slate-400 print:text-slate-600 flex flex-wrap items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    {formatTanggalId(booking.jadwal.waktuBerangkat)} • Estimasi Durasi{' '}
+                    {formatTanggalId(booking.jadwal.waktuBerangkat)} {'\u2022'} Estimasi Durasi{' '}
                     {hitungDurasi(booking.jadwal.waktuBerangkat, booking.jadwal.waktuTiba)}
+                    {booking.jadwal.rute.jarakKm
+                      ? ` ${'\u2022'} Jarak ${booking.jadwal.rute.jarakKm} km`
+                      : ''}
                   </span>
                 </p>
               </div>
@@ -248,7 +292,7 @@ function BookingDetailContent() {
                     {booking.jadwal.rute.stasiunAsal.kota}
                   </p>
                 </div>
-                <div className="text-slate-500 font-bold">→</div>
+                <div className="text-amber-400 font-bold print:text-slate-600">{'\u2192'}</div>
                 <div className="min-w-0 text-right">
                   <p className="text-base font-extrabold text-white sm:text-xl print:text-slate-900">
                     {formatJamWib(booking.jadwal.waktuTiba)}
@@ -336,7 +380,7 @@ function BookingDetailContent() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 print:bg-amber-100 print:text-amber-900">
-                      {t.kursi.gerbong.namaGerbong} • Kursi {t.kursi.nomorKursi}
+                      {t.kursi.gerbong.namaGerbong} {'\u2022'} Kursi {t.kursi.nomorKursi}
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${
@@ -353,6 +397,16 @@ function BookingDetailContent() {
               ))}
             </div>
           </div>
+
+          {/* Panduan Boarding Stasiun ala Access by KAI */}
+          {booking.statusPembayaran === 'PAID' && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/25 bg-sky-950/30 p-3.5 text-xs text-sky-200 print:border-slate-300 print:bg-slate-50 print:text-slate-700">
+              <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5 print:text-sky-700" />
+              <p className="leading-relaxed">
+                Harap hadir di stasiun keberangkatan minimal <strong>30 menit sebelum jadwal</strong> dan siapkan kartu identitas asli (KTP/Paspor) sesuai nama penumpang untuk pemeriksaan di gate boarding.
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center justify-between border-t border-slate-800 pt-4 text-sm print:border-slate-300">
             <span className="text-slate-400 print:text-slate-600">Total Pembayaran</span>
