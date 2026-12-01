@@ -66,7 +66,6 @@ interface JadwalItem {
 
 interface SessionUser {
   id?: string;
-  userId?: string;
   nama: string;
   email: string;
   role: 'PENUMPANG' | 'PETUGAS' | 'ADMIN';
@@ -160,13 +159,13 @@ function HomeContent() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [userBookings, setUserBookings] = useState<UserBookingSummary[]>([]);
 
-  // Search Widget State (gaya Access by KAI)
   const [activeTab, setActiveTab] = useState<'ANTARKOTA' | 'CEK_KODE' | 'STASIUN'>('ANTARKOTA');
   const [asalId, setAsalId] = useState('');
   const [tujuanId, setTujuanId] = useState('');
   const [tanggal, setTanggal] = useState('');
   const [todayDate, setTodayDate] = useState('');
   const [tomorrowDate, setTomorrowDate] = useState('');
+  const [lusaDate, setLusaDate] = useState('');
   const [nowMs, setNowMs] = useState<number>(0);
   const [jumlahPenumpang, setJumlahPenumpang] = useState(1);
   const [kodeBookingInput, setKodeBookingInput] = useState('');
@@ -183,9 +182,12 @@ function HomeContent() {
     const todayWib = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const tomorrowWib = tomorrow.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    const lusa = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const lusaWib = lusa.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
     setNowMs(now.getTime());
     setTodayDate(todayWib);
     setTomorrowDate(tomorrowWib);
+    setLusaDate(lusaWib);
     setTanggal(todayWib);
   }, []);
 
@@ -198,12 +200,13 @@ function HomeContent() {
         return;
       }
       const meJson = await meRes.json();
-      if (!meJson?.authenticated || !meJson?.user) {
+      const resolvedUser: SessionUser | null = meJson?.user ?? null;
+      if (!resolvedUser) {
         setUser(null);
         setUserBookings([]);
         return;
       }
-      setUser(meJson.user);
+      setUser(resolvedUser);
 
       const bookingRes = await fetch('/api/pemesanan', { cache: 'no-store' });
       if (bookingRes.ok) {
@@ -418,7 +421,6 @@ function HomeContent() {
               </div>
             </div>
 
-            {/* Widget Tiket Aktif / Menunggu Bayar */}
             <div className="w-full lg:w-auto lg:min-w-[340px]">
               {activePendingTicket ? (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3">
@@ -526,7 +528,6 @@ function HomeContent() {
           </p>
         </div>
 
-        {/* Tab Layanan ala Access by KAI */}
         <div className="mt-6 flex flex-wrap gap-2">
           <button
             type="button"
@@ -568,7 +569,6 @@ function HomeContent() {
           </button>
         </div>
 
-        {/* ISI TAB 1: FORM PENCARIAN ANTAR KOTA */}
         {activeTab === 'ANTARKOTA' && (
           <form
             onSubmit={handleCariTiket}
@@ -630,11 +630,11 @@ function HomeContent() {
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Tanggal Berangkat
+                    Tanggal
                   </label>
-                  <div className="flex gap-1.5 text-[11px]">
+                  <div className="flex gap-1 text-[11px]">
                     {todayDate && (
                       <button
                         type="button"
@@ -659,6 +659,19 @@ function HomeContent() {
                         }`}
                       >
                         Besok
+                      </button>
+                    )}
+                    {lusaDate && (
+                      <button
+                        type="button"
+                        onClick={() => setTanggal(lusaDate)}
+                        className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                          tanggal === lusaDate
+                            ? 'bg-amber-500/20 text-amber-400'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Lusa
                       </button>
                     )}
                   </div>
@@ -706,7 +719,6 @@ function HomeContent() {
           </form>
         )}
 
-        {/* ISI TAB 2: CEK E-TIKET CEPAT */}
         {activeTab === 'CEK_KODE' && (
           <form
             onSubmit={handleCekKodeBooking}
@@ -734,7 +746,6 @@ function HomeContent() {
           </form>
         )}
 
-        {/* ISI TAB 3: DAFTAR STASIUN OPERASIONAL */}
         {activeTab === 'STASIUN' && (
           <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5">
             {stasiunList.length === 0 ? (
@@ -1048,7 +1059,6 @@ function HomeContent() {
                     </div>
                   </div>
 
-                  {/* Pilihan Kelas, Harga, Sisa Kursi & Tombol Pemesanan */}
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {kelasList.map((k) => (
                       <div
@@ -1064,10 +1074,18 @@ function HomeContent() {
                           </p>
                           <p
                             className={`text-xs font-medium ${
-                              k.sisaKursi > 0 ? 'text-emerald-400' : 'text-rose-400'
+                              k.sisaKursi === 0
+                                ? 'text-rose-400'
+                                : k.sisaKursi <= 5
+                                  ? 'text-amber-400'
+                                  : 'text-emerald-400'
                             }`}
                           >
-                            {k.sisaKursi > 0 ? `Tersedia ${k.sisaKursi} kursi` : 'Habis'}
+                            {k.sisaKursi === 0
+                              ? 'Habis'
+                              : k.sisaKursi <= 5
+                                ? `Hampir habis (${k.sisaKursi} kursi)`
+                                : `Tersedia ${k.sisaKursi} kursi`}
                           </p>
                         </div>
 

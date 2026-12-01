@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { ArrowLeftRight, Clock, Search, RotateCcw } from 'lucide-react';
 
 interface StasiunItem {
   id: string;
@@ -72,6 +73,15 @@ function formatTanggalId(iso: string) {
   });
 }
 
+function getJamWibHour(iso: string): number {
+  const hourStr = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Jakarta',
+  }).format(new Date(iso));
+  return Number(hourStr);
+}
+
 function hitungDurasi(berangkat: string, tiba: string) {
   const diffMs = Math.max(0, new Date(tiba).getTime() - new Date(berangkat).getTime());
   const totalMenit = Math.floor(diffMs / 60000);
@@ -107,13 +117,32 @@ function JadwalContent() {
   const [asalId, setAsalId] = useState(searchParams.get('asalId') || '');
   const [tujuanId, setTujuanId] = useState(searchParams.get('tujuanId') || '');
   const [tanggal, setTanggal] = useState(searchParams.get('tanggal') || '');
+  const [todayDate, setTodayDate] = useState('');
+  const [tomorrowDate, setTomorrowDate] = useState('');
+  const [lusaDate, setLusaDate] = useState('');
   const [searchKereta, setSearchKereta] = useState('');
   const [kelasFilter, setKelasFilter] = useState<
     'SEMUA' | 'EKSEKUTIF' | 'BISNIS' | 'EKONOMI'
   >('SEMUA');
+  const [timeFilter, setTimeFilter] = useState<'SEMUA' | 'PAGI' | 'SIANG' | 'MALAM'>('SEMUA');
   const [sortBy, setSortBy] = useState<'BERANGKAT' | 'TERMURAH'>('BERANGKAT');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const now = new Date();
+    setTodayDate(now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+    setTomorrowDate(
+      new Date(now.getTime() + 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Jakarta',
+      })
+    );
+    setLusaDate(
+      new Date(now.getTime() + 48 * 60 * 60 * 1000).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Jakarta',
+      })
+    );
+  }, []);
 
   useEffect(() => {
     const loadStasiun = async () => {
@@ -159,6 +188,22 @@ function JadwalContent() {
     fetchJadwal();
   }, [fetchJadwal]);
 
+  const handleSwapStations = () => {
+    const prevAsal = asalId;
+    setAsalId(tujuanId);
+    setTujuanId(prevAsal);
+  };
+
+  const handleResetFilters = () => {
+    setAsalId('');
+    setTujuanId('');
+    setTanggal('');
+    setSearchKereta('');
+    setKelasFilter('SEMUA');
+    setTimeFilter('SEMUA');
+    setSortBy('BERANGKAT');
+  };
+
   const filteredJadwal = useMemo(() => {
     const q = searchKereta.trim().toLowerCase();
     const list = jadwalList.filter((item) => {
@@ -175,6 +220,12 @@ function JadwalContent() {
         if (!kelasList.some((k) => k.kelas === kelasFilter)) {
           return false;
         }
+      }
+      if (timeFilter !== 'SEMUA') {
+        const jam = getJamWibHour(item.waktuBerangkat);
+        if (timeFilter === 'PAGI' && (jam < 0 || jam >= 11)) return false;
+        if (timeFilter === 'SIANG' && (jam < 11 || jam >= 17)) return false;
+        if (timeFilter === 'MALAM' && jam < 17) return false;
       }
       return true;
     });
@@ -194,7 +245,7 @@ function JadwalContent() {
         new Date(b.waktuBerangkat).getTime()
       );
     });
-  }, [jadwalList, searchKereta, kelasFilter, sortBy]);
+  }, [jadwalList, searchKereta, kelasFilter, timeFilter, sortBy]);
 
   const handleFilterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,19 +254,31 @@ function JadwalContent() {
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-          Jadwal &amp; Tarif Kereta Api
-        </h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Pilih jadwal perjalanan, bandingkan tarif per kelas, dan tentukan kursi Anda.
-        </p>
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
+            Jadwal &amp; Tarif Kereta Api
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Pilih jadwal perjalanan, bandingkan tarif per kelas, dan tentukan kursi Anda.
+          </p>
+        </div>
+        {(asalId || tujuanId || tanggal || searchKereta || kelasFilter !== 'SEMUA' || timeFilter !== 'SEMUA') && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Semua Filter</span>
+          </button>
+        )}
       </div>
 
-      {/* Filter Bar Responsif */}
+      {/* Filter Bar Responsif ala Access by KAI */}
       <form
         onSubmit={handleFilterSubmit}
-        className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+        className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:grid-cols-[1fr_auto_1fr_1fr_1fr_auto] lg:items-end"
       >
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -233,6 +296,18 @@ function JadwalContent() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={handleSwapStations}
+            title="Tukar Stasiun Asal & Tujuan"
+            className="flex h-[44px] w-full lg:w-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 text-amber-400 hover:border-amber-500/50 hover:bg-slate-800 transition cursor-pointer"
+          >
+            <ArrowLeftRight className="w-4 h-4" />
+            <span className="text-xs font-bold lg:hidden">Tukar Stasiun</span>
+          </button>
         </div>
 
         <div>
@@ -254,9 +329,52 @@ function JadwalContent() {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Tanggal
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Tanggal
+            </label>
+            <div className="flex gap-1 text-[11px]">
+              {todayDate && (
+                <button
+                  type="button"
+                  onClick={() => setTanggal(todayDate)}
+                  className={`rounded px-1.5 py-0.5 font-bold cursor-pointer ${
+                    tanggal === todayDate
+                      ? 'bg-amber-500/20 text-amber-400'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Hari Ini
+                </button>
+              )}
+              {tomorrowDate && (
+                <button
+                  type="button"
+                  onClick={() => setTanggal(tomorrowDate)}
+                  className={`rounded px-1.5 py-0.5 font-bold cursor-pointer ${
+                    tanggal === tomorrowDate
+                      ? 'bg-amber-500/20 text-amber-400'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Besok
+                </button>
+              )}
+              {lusaDate && (
+                <button
+                  type="button"
+                  onClick={() => setTanggal(lusaDate)}
+                  className={`rounded px-1.5 py-0.5 font-bold cursor-pointer ${
+                    tanggal === lusaDate
+                      ? 'bg-amber-500/20 text-amber-400'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Lusa
+                </button>
+              )}
+            </div>
+          </div>
           <input
             type="date"
             value={tanggal}
@@ -269,32 +387,35 @@ function JadwalContent() {
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
             Cari Kereta / Kota
           </label>
-          <input
-            type="text"
-            placeholder="Nama / Kode KA..."
-            value={searchKereta}
-            onChange={(e) => setSearchKereta(e.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-base text-white placeholder-slate-500 outline-none focus:border-amber-500 sm:text-sm"
-          />
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Nama / Kode KA..."
+              value={searchKereta}
+              onChange={(e) => setSearchKereta(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-base text-white placeholder-slate-500 outline-none focus:border-amber-500 sm:text-sm"
+            />
+          </div>
         </div>
 
         <button
           type="submit"
-          className="min-h-[44px] w-full rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
+          className="min-h-[44px] w-full rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
         >
-          Terapkan Filter
+          Cari
         </button>
       </form>
 
-      {/* Filter Kelas & Urutan */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      {/* Filter Kelas, Rentang Waktu Berangkat & Urutan */}
+      <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           {(['SEMUA', 'EKSEKUTIF', 'BISNIS', 'EKONOMI'] as const).map((kls) => (
             <button
               key={kls}
               type="button"
               onClick={() => setKelasFilter(kls)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                 kelasFilter === kls
                   ? 'bg-amber-500 text-slate-950'
                   : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
@@ -305,18 +426,43 @@ function JadwalContent() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-400">Urutkan:</span>
-          <select
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(e.target.value as 'BERANGKAT' | 'TERMURAH')
-            }
-            className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-500"
-          >
-            <option value="BERANGKAT">Berangkat Paling Awal</option>
-            <option value="TERMURAH">Tarif Termurah</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 p-1">
+            <Clock className="w-3.5 h-3.5 text-slate-400 ml-2" />
+            {([
+              { id: 'SEMUA', label: 'Semua Jam' },
+              { id: 'PAGI', label: 'Pagi' },
+              { id: 'SIANG', label: 'Siang' },
+              { id: 'MALAM', label: 'Malam' },
+            ] as const).map((slot) => (
+              <button
+                key={slot.id}
+                type="button"
+                onClick={() => setTimeFilter(slot.id)}
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  timeFilter === slot.id
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {slot.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-slate-400">Urutkan:</span>
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'BERANGKAT' | 'TERMURAH')
+              }
+              className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-500"
+            >
+              <option value="BERANGKAT">Berangkat Paling Awal</option>
+              <option value="TERMURAH">Tarif Termurah</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -341,14 +487,8 @@ function JadwalContent() {
           </p>
           <button
             type="button"
-            onClick={() => {
-              setAsalId('');
-              setTujuanId('');
-              setTanggal('');
-              setSearchKereta('');
-              setKelasFilter('SEMUA');
-            }}
-            className="mt-4 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+            onClick={handleResetFilters}
+            className="mt-4 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700 cursor-pointer"
           >
             Reset Filter
           </button>
@@ -370,7 +510,7 @@ function JadwalContent() {
                       <h2 className="text-lg font-bold text-white">
                         {item.kereta.namaKereta}
                       </h2>
-                      <span className="rounded-md bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-400">
+                      <span className="rounded-md bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-400 font-mono">
                         {item.kereta.kodeKereta}
                       </span>
                     </div>
@@ -393,7 +533,7 @@ function JadwalContent() {
                       </p>
                     </div>
 
-                    <div className="text-slate-500">{'\u2192'}</div>
+                    <div className="text-slate-500 font-bold">{'\u2192'}</div>
 
                     <div className="min-w-0 text-right">
                       <p className="text-sm font-bold text-white sm:text-base">
@@ -424,10 +564,18 @@ function JadwalContent() {
                         </p>
                         <p
                           className={`text-xs font-medium ${
-                            k.sisaKursi > 0 ? 'text-emerald-400' : 'text-rose-400'
+                            k.sisaKursi === 0
+                              ? 'text-rose-400'
+                              : k.sisaKursi <= 5
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
                           }`}
                         >
-                          {k.sisaKursi > 0 ? `Sisa ${k.sisaKursi} kursi` : 'Habis'}
+                          {k.sisaKursi === 0
+                            ? 'Habis'
+                            : k.sisaKursi <= 5
+                              ? `Hampir habis (${k.sisaKursi} kursi)`
+                              : `Tersedia ${k.sisaKursi} kursi`}
                         </p>
                       </div>
 

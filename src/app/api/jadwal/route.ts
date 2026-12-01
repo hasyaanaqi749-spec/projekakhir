@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
-  // Baca parameter URL di luar try-catch agar kompatibel dengan Next.js 16
   const searchParams = request.nextUrl.searchParams;
   const asalId = searchParams.get('asalId');
   const tujuanId = searchParams.get('tujuanId');
@@ -10,12 +10,14 @@ export async function GET(request: NextRequest) {
   const keretaNama = searchParams.get('q');
 
   try {
-    const whereClause: any = {};
+    const now = new Date();
+    const whereClause: Prisma.JadwalWhereInput = {};
 
     if (asalId || tujuanId) {
-      whereClause.rute = {};
-      if (asalId) whereClause.rute.stasiunAsalId = asalId;
-      if (tujuanId) whereClause.rute.stasiunTujuanId = tujuanId;
+      whereClause.rute = {
+        ...(asalId ? { stasiunAsalId: asalId } : {}),
+        ...(tujuanId ? { stasiunTujuanId: tujuanId } : {}),
+      };
     }
 
     if (keretaNama) {
@@ -37,9 +39,8 @@ export async function GET(request: NextRequest) {
         };
       }
     } else {
-      // Tampilkan jadwal mulai dari 2 jam yang lalu ke depan
       whereClause.waktuBerangkat = {
-        gte: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        gte: new Date(now.getTime() - 2 * 60 * 60 * 1000),
       };
     }
 
@@ -66,11 +67,15 @@ export async function GET(request: NextRequest) {
         },
         detailTiket: {
           where: {
-            pemesanan: {
-              statusPembayaran: {
-                not: 'CANCELLED',
+            OR: [
+              { pemesanan: { statusPembayaran: 'PAID' } },
+              {
+                pemesanan: {
+                  statusPembayaran: 'PENDING',
+                  expiredAt: { gt: now },
+                },
               },
-            },
+            ],
           },
           include: {
             kursi: {
@@ -90,7 +95,6 @@ export async function GET(request: NextRequest) {
     });
 
     const formatted = jadwalList.map((jadwal) => {
-      // Hitung kapasitas & kursi terpakai per kelas
       const kapasitasPerKelas: Record<string, number> = {};
       for (const g of jadwal.kereta.gerbong) {
         kapasitasPerKelas[g.kelas] = (kapasitasPerKelas[g.kelas] || 0) + g._count.kursi;
@@ -138,10 +142,13 @@ export async function GET(request: NextRequest) {
       success: true,
       data: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error GET /api/jadwal:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Gagal mengambil data jadwal.' },
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Gagal mengambil data jadwal.',
+      },
       { status: 500 }
     );
   }
