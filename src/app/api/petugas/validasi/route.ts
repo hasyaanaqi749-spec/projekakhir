@@ -1,21 +1,9 @@
-// ========================================================================
-// app/api/petugas/validasi/route.ts
-// Route Handler Otorisasi Validasi Keberangkatan Tiket (Next.js App Router)
-// Role Diizinkan: PETUGAS & ADMIN (RBAC Guard Server-Side)
-// Projek UAS Pemrograman Web • Railink (Kelompok 14)
-// ========================================================================
-
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 
-/**
- * GET: Mencari detail tiket berdasarkan kode booking / NIK / ID tiket
- * Atau mengambil riwayat validasi hari ini (?action=history)
- */
 export async function GET(request: Request) {
   try {
-    // 1. Otorisasi Server-Side: Wajib Login & Memiliki Role PETUGAS atau ADMIN
     const session = await getSessionUser();
     if (!session) {
       return NextResponse.json(
@@ -35,14 +23,18 @@ export async function GET(request: Request) {
     const action = searchParams.get('action');
     const query = searchParams.get('q') || searchParams.get('code') || '';
 
-    // A. Sub-Aksi: Ambil Riwayat Validasi Boarding Hari Ini
     if (action === 'history') {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
+      const todayWibStr = new Date().toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Jakarta',
+      });
+      const todayStart = new Date(`${todayWibStr}T00:00:00+07:00`);
 
       const boardedToday = await prisma.detailTiket.findMany({
         where: {
           statusTiket: 'BOARDED',
+          pemesanan: {
+            statusPembayaran: 'PAID',
+          },
           createdAt: {
             gte: todayStart,
           },
@@ -83,10 +75,9 @@ export async function GET(request: Request) {
       });
     }
 
-    // B. Pencarian Kode Booking / Nomor Identitas Penumpang
     if (!query.trim()) {
       return NextResponse.json(
-        { success: false, error: 'Parameter kode booking atau nomor tiket wajib diisi.' },
+        { success: false, error: 'Parameter kode booking atau nomor identitas wajib diisi.' },
         { status: 400 }
       );
     }
@@ -103,7 +94,7 @@ export async function GET(request: Request) {
               some: {
                 OR: [
                   { id: query },
-                  { penumpangIdentitas: query },
+                  { penumpangIdentitas: query.trim() },
                 ],
               },
             },
@@ -156,22 +147,20 @@ export async function GET(request: Request) {
       success: true,
       data: booking,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error GET /api/petugas/validasi:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Terjadi kesalahan sistem di server.' },
+      {
+        success: false,
+        error: err instanceof Error ? err.message : 'Terjadi kesalahan sistem di server.',
+      },
       { status: 500 }
     );
   }
 }
 
-/**
- * POST: Konfirmasi Check-In / Boarding Penumpang
- * Mengubah statusTiket menjadi 'BOARDED' di database PostgreSQL
- */
 export async function POST(request: Request) {
   try {
-    // 1. Otorisasi Server-Side: Verifikasi Role
     const session = await getSessionUser();
     if (!session) {
       return NextResponse.json(
@@ -197,10 +186,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Kasus A: Validasi Tiket Tunggal Penumpang (detailTiketId)
     if (detailTiketId) {
       const ticket = await prisma.detailTiket.findUnique({
-        where: { id: detailTiketId },
+        where: { id: String(detailTiketId) },
         include: {
           pemesanan: true,
         },
@@ -208,17 +196,16 @@ export async function POST(request: Request) {
 
       if (!ticket) {
         return NextResponse.json(
-          { success: false, error: 'Data tiket tidak ditemukan di database.' },
+          { success: false, error: 'Data tiket tidak ditemukan di sistem.' },
           { status: 404 }
         );
       }
 
-      // Validasi pembayaran: wajib PAID
       if (ticket.pemesanan.statusPembayaran !== 'PAID') {
         return NextResponse.json(
           {
             success: false,
-            error: `Tiket belum lunas (status ${ticket.pemesanan.statusPembayaran}). Penumpang harus menyelesaikan pembayaran di loket sebelum boarding.`,
+            error: `Tiket belum lunas (status ${ticket.pemesanan.statusPembayaran}). Penumpang harus menyelesaikan pembayaran sebelum boarding.`,
           },
           { status: 400 }
         );
@@ -232,7 +219,7 @@ export async function POST(request: Request) {
       }
 
       const updated = await prisma.detailTiket.update({
-        where: { id: detailTiketId },
+        where: { id: String(detailTiketId) },
         data: {
           statusTiket: 'BOARDED',
         },
@@ -245,10 +232,10 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Kasus B: Validasi Rombongan Sekaligus dalam 1 Kode Booking
     if (kodeBooking && all) {
+      const cleanKode = String(kodeBooking).toUpperCase().trim();
       const booking = await prisma.pemesanan.findUnique({
-        where: { kodeBooking: kodeBooking.toUpperCase().trim() },
+        where: { kodeBooking: cleanKode },
         include: { detailTiket: true },
       });
 
@@ -287,10 +274,13 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: false, error: 'Parameter permintaan tidak valid.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error POST /api/petugas/validasi:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Gagal memproses validasi tiket di database.' },
+      {
+        success: false,
+        error: err instanceof Error ? err.message : 'Gagal memproses validasi tiket.',
+      },
       { status: 500 }
     );
   }

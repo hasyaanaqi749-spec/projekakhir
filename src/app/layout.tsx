@@ -1,9 +1,3 @@
-// src/app/layout.tsx
-// ========================================================================
-// SISTEM INFORMASI KERETA API (KELOMPOK 14)
-// Root Layout Utama Frontend (Font, Provider, Navbar, & Metadata)
-// ========================================================================
-
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -37,16 +31,16 @@ export default function RootLayout({
       lang="id"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100 font-sans">
+      <body className="flex min-h-full flex-col bg-slate-950 pb-16 font-sans text-slate-100 lg:pb-0 print:pb-0">
         <BookingProvider>
           <Navbar />
 
-          <main className="flex-1 w-full">
+          <main className="w-full flex-1">
             {children}
           </main>
 
-          <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 py-6 text-center text-xs print:hidden">
-            <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <footer className="border-t border-slate-800 bg-slate-900 py-6 text-center text-xs text-slate-400 print:hidden">
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
               <p>{'\u00A9'} 2026 Railink KAI. Projek UAS Pemrograman Web - Kelompok 14.</p>
               <p className="text-slate-500">Layanan Reservasi &amp; Informasi Perjalanan Kereta Api</p>
             </div>

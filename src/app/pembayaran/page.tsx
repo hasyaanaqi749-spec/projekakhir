@@ -16,7 +16,6 @@ import {
   Loader2,
   ArrowRight,
   AlertCircle,
-  Train,
 } from 'lucide-react';
 
 interface DetailTiketItem {
@@ -70,17 +69,21 @@ function formatRupiah(nominal: number | string) {
   }).format(Number(nominal));
 }
 
-function formatTanggalWib(iso: string) {
-  return new Date(iso).toLocaleDateString('id-ID', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Jakarta',
-  });
+function formatJamLengkapWib(iso: string) {
+  return (
+    new Date(iso).toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Jakarta',
+    }) + ' WIB'
+  );
 }
 
-function formatJamWib(iso: string) {
+function formatJamPendekWib(iso: string) {
   return (
     new Date(iso).toLocaleTimeString('id-ID', {
       hour: '2-digit',
@@ -91,14 +94,10 @@ function formatJamWib(iso: string) {
   );
 }
 
-function formatDurasi(startIso: string, endIso: string) {
-  const diffMin = Math.max(
-    0,
-    Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000)
-  );
-  const jam = Math.floor(diffMin / 60);
-  const menit = diffMin % 60;
-  return `${jam}j ${menit}m`;
+function hitungDurasi(berangkat: string, tiba: string) {
+  const diffMs = Math.max(0, new Date(tiba).getTime() - new Date(berangkat).getTime());
+  const totalMenit = Math.floor(diffMs / 60000);
+  return `${Math.floor(totalMenit / 60)}j ${totalMenit % 60}m`;
 }
 
 function generateVaNumber(prefix: string, kodeBooking: string) {
@@ -162,6 +161,7 @@ function PembayaranContent() {
   const [ewalletPhone, setEwalletPhone] = useState('081234567890');
   const [transactionRef, setTransactionRef] = useState('');
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
   const expiredSyncDoneRef = useRef(false);
 
   const fetchDetail = useCallback(async () => {
@@ -190,27 +190,24 @@ function PembayaranContent() {
 
   useEffect(() => {
     fetchDetail();
-  }, [fetchDetail]);
-
-  useEffect(() => {
     const loadUserPhone = async () => {
       try {
         const res = await fetch('/api/auth/me', { cache: 'no-store' });
-        if (!res.ok) return;
-        const json = await res.json();
-        if (json?.user?.phone) {
-          setEwalletPhone(String(json.user.phone));
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.user?.phone) {
+            setEwalletPhone(String(json.user.phone));
+          }
         }
       } catch {
-        // Abaikan jika gagal mengambil nomor HP akun
+        // Gunakan fallback default jika offline
       }
     };
     loadUserPhone();
-  }, []);
+  }, [fetchDetail]);
 
   useEffect(() => {
     if (!booking || booking.statusPembayaran !== 'PENDING') return;
-    expiredSyncDoneRef.current = false;
 
     const updateTimer = () => {
       const diff = Math.max(
@@ -257,10 +254,7 @@ function PembayaranContent() {
   };
 
   const handleOpenMidtransSnap = () => {
-    if (sisaDetik !== null && sisaDetik <= 0) {
-      setErrorMsg('Batas waktu pembayaran sudah berakhir. Silakan buat pemesanan baru.');
-      return;
-    }
+    if (sisaDetik === 0) return;
     setErrorMsg(null);
     setSnapStage('DETAIL');
     setIsSnapOpen(true);
@@ -352,44 +346,42 @@ function PembayaranContent() {
     );
   }
 
+  const isExpired = booking.statusPembayaran === 'PENDING' && sisaDetik === 0;
   const menit = sisaDetik !== null ? Math.floor(sisaDetik / 60) : 0;
   const detik = sisaDetik !== null ? sisaDetik % 60 : 0;
-  const isExpiredPending =
-    booking.statusPembayaran === 'PENDING' && sisaDetik !== null && sisaDetik <= 0;
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6 sm:py-10 space-y-5">
-      {/* Stepper ala Access by KAI */}
-      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-center text-[11px] font-bold">
-        <div className="flex items-center justify-center gap-1.5 text-emerald-400">
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>1. Pilih Kursi</span>
+    <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 sm:px-6 sm:py-10">
+      {/* Stepper Alur Pemesanan */}
+      <div className="grid grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 text-[11px] font-bold sm:text-xs">
+        <div className="flex items-center justify-center rounded-xl bg-emerald-500/15 px-2 py-2 text-emerald-400">
+          <span>1. Pilih Kereta</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl bg-emerald-500/15 px-2 py-2 text-emerald-400">
+          <span>2. Data &amp; Kursi</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl bg-amber-500 px-2 py-2 text-slate-950">
+          <span>3. Pembayaran</span>
         </div>
         <div
-          className={`flex items-center justify-center gap-1.5 ${
-            booking.statusPembayaran === 'PAID' ? 'text-emerald-400' : 'text-amber-400'
+          className={`flex items-center justify-center rounded-xl px-2 py-2 ${
+            booking.statusPembayaran === 'PAID'
+              ? 'bg-emerald-500/15 text-emerald-400'
+              : 'bg-slate-950/80 text-slate-400'
           }`}
         >
-          <span className="h-2 w-2 rounded-full bg-current shrink-0" />
-          <span>2. Pembayaran</span>
-        </div>
-        <div
-          className={`flex items-center justify-center gap-1.5 ${
-            booking.statusPembayaran === 'PAID' ? 'text-amber-400' : 'text-slate-500'
-          }`}
-        >
-          <span>3. E-Tiket Terbit</span>
+          <span>4. E-Tiket</span>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl sm:p-8 space-y-6">
+      <div className="space-y-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl sm:p-8">
         {/* Header Tagihan */}
         <div className="flex flex-col gap-3 border-b border-slate-800 pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Checkout Pembayaran {'\u2022'} Kode Booking
             </p>
-            <h1 className="text-2xl font-extrabold tracking-wide text-amber-400 font-mono">
+            <h1 className="font-mono text-2xl font-extrabold tracking-wide text-amber-400">
               {booking.kodeBooking}
             </h1>
           </div>
@@ -397,86 +389,71 @@ function PembayaranContent() {
             className={`inline-flex w-fit rounded-lg px-3 py-1 text-xs font-bold ${
               booking.statusPembayaran === 'PAID'
                 ? 'bg-emerald-500/20 text-emerald-300'
-                : booking.statusPembayaran === 'CANCELLED' || isExpiredPending
+                : booking.statusPembayaran === 'CANCELLED' || isExpired
                   ? 'bg-rose-500/20 text-rose-300'
                   : 'bg-amber-500/20 text-amber-300'
             }`}
           >
-            {isExpiredPending ? 'KEDALUWARSA' : booking.statusPembayaran}
+            {isExpired ? 'KEDALUWARSA' : booking.statusPembayaran}
           </span>
         </div>
 
         {booking.statusPembayaran === 'PENDING' && sisaDetik !== null && (
           <div
-            className={`rounded-xl border p-3 flex items-center justify-center gap-2 text-xs font-semibold sm:text-sm ${
-              isExpiredPending
+            className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-xs font-semibold sm:text-sm ${
+              isExpired
                 ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
                 : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
             }`}
           >
-            <Clock className="w-4 h-4 shrink-0" />
+            <Clock className="h-4 w-4 shrink-0" />
             <span>
-              {isExpiredPending
-                ? 'Batas waktu 15 menit berakhir. Kursi dilepas kembali untuk penumpang lain.'
-                : `Selesaikan Pembayaran Dalam: ${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}`}
+              {isExpired
+                ? 'Batas waktu pembayaran habis. Kursi dilepas kembali untuk penumpang lain.'
+                : `Batas Waktu Pembayaran: ${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}`}
             </span>
           </div>
         )}
 
         {errorMsg && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200 sm:text-sm flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200 sm:text-sm">
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* Info Perjalanan ala Access by KAI */}
-        <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
-                <Train className="w-4 h-4" />
-              </span>
-              <div>
-                <p className="font-bold text-white text-sm sm:text-base">
-                  {booking.jadwal.kereta.namaKereta} ({booking.jadwal.kereta.kodeKereta})
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  {formatTanggalWib(booking.jadwal.waktuBerangkat)}
-                </p>
-              </div>
-            </div>
-            <span className="w-fit rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-              Durasi {formatDurasi(booking.jadwal.waktuBerangkat, booking.jadwal.waktuTiba)}
+        {/* Info Perjalanan */}
+        <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+          <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+            <p className="font-bold text-white">
+              {booking.jadwal.kereta.namaKereta} ({booking.jadwal.kereta.kodeKereta})
+            </p>
+            <span className="text-xs text-slate-400">
+              {formatJamLengkapWib(booking.jadwal.waktuBerangkat)}
             </span>
           </div>
 
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-xl border border-slate-800/80 bg-slate-900/60 p-3">
-            <div>
-              <p className="text-base sm:text-lg font-black text-white">
-                {booking.jadwal.rute.stasiunAsal.kodeStasiun}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/70 p-3 text-xs">
+            <div className="min-w-0">
+              <p className="font-bold text-white">
+                {formatJamPendekWib(booking.jadwal.waktuBerangkat)}
               </p>
-              <p className="text-xs text-slate-400 truncate">
-                {booking.jadwal.rute.stasiunAsal.namaStasiun}
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-amber-400">
-                {formatJamWib(booking.jadwal.waktuBerangkat)}
+              <p className="truncate font-semibold text-amber-400">
+                {booking.jadwal.rute.stasiunAsal.namaStasiun} (
+                {booking.jadwal.rute.stasiunAsal.kodeStasiun})
               </p>
             </div>
-
-            <div className="flex flex-col items-center text-slate-500 px-1">
-              <span className="text-xs font-bold text-amber-400">{'\u2192'}</span>
+            <div className="text-center text-[11px] font-semibold text-slate-400">
+              <span>{hitungDurasi(booking.jadwal.waktuBerangkat, booking.jadwal.waktuTiba)}</span>
+              <span className="block text-slate-500">{'\u2192'}</span>
             </div>
-
-            <div className="text-right">
-              <p className="text-base sm:text-lg font-black text-white">
-                {booking.jadwal.rute.stasiunTujuan.kodeStasiun}
+            <div className="min-w-0 text-right">
+              <p className="font-bold text-white">
+                {formatJamPendekWib(booking.jadwal.waktuTiba)}
               </p>
-              <p className="text-xs text-slate-400 truncate">
-                {booking.jadwal.rute.stasiunTujuan.namaStasiun}
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-amber-400">
-                {formatJamWib(booking.jadwal.waktuTiba)}
+              <p className="truncate font-semibold text-emerald-400">
+                {booking.jadwal.rute.stasiunTujuan.namaStasiun} (
+                {booking.jadwal.rute.stasiunTujuan.kodeStasiun})
               </p>
             </div>
           </div>
@@ -491,8 +468,7 @@ function PembayaranContent() {
                   {idx + 1}. {t.penumpangNama} ({t.penumpangIdentitas})
                 </span>
                 <span className="font-semibold text-amber-400">
-                  {t.kursi.gerbong.kelas} {'\u2022'} {t.kursi.gerbong.namaGerbong} {'\u2022'} Kursi{' '}
-                  {t.kursi.nomorKursi}
+                  {t.kursi.gerbong.namaGerbong} {'\u2022'} Kursi {t.kursi.nomorKursi}
                 </span>
               </div>
             ))}
@@ -500,14 +476,14 @@ function PembayaranContent() {
         </div>
 
         {/* Pilihan Metode Pembayaran Midtrans */}
-        {booking.statusPembayaran === 'PENDING' && !isExpiredPending && (
+        {booking.statusPembayaran === 'PENDING' && !isExpired && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Metode Pembayaran
+                Metode Pembayaran (Midtrans Gateway)
               </p>
-              <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-                <ShieldCheck className="w-3 h-3" /> Midtrans Snap Gateway
+              <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                <ShieldCheck className="h-3 w-3" /> Midtrans Snap Simulator
               </span>
             </div>
 
@@ -515,13 +491,13 @@ function PembayaranContent() {
               <button
                 type="button"
                 onClick={() => setCategory('QRIS')}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3.5 text-left transition ${
                   category === 'QRIS'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-300'
                     : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <QrCode className="w-5 h-5 shrink-0" />
+                <QrCode className="h-5 w-5 shrink-0" />
                 <div>
                   <p className="text-xs font-bold">QRIS</p>
                   <p className="text-[11px] opacity-80">Scan semua bank &amp; e-wallet</p>
@@ -531,13 +507,13 @@ function PembayaranContent() {
               <button
                 type="button"
                 onClick={() => setCategory('VA')}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3.5 text-left transition ${
                   category === 'VA'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-300'
                     : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <Building2 className="w-5 h-5 shrink-0" />
+                <Building2 className="h-5 w-5 shrink-0" />
                 <div>
                   <p className="text-xs font-bold">Virtual Account</p>
                   <p className="text-[11px] opacity-80">BCA, Mandiri, BRI, BNI</p>
@@ -547,13 +523,13 @@ function PembayaranContent() {
               <button
                 type="button"
                 onClick={() => setCategory('EWALLET')}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3.5 text-left transition ${
                   category === 'EWALLET'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-300'
                     : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <Smartphone className="w-5 h-5 shrink-0" />
+                <Smartphone className="h-5 w-5 shrink-0" />
                 <div>
                   <p className="text-xs font-bold">E-Wallet</p>
                   <p className="text-[11px] opacity-80">GoPay, ShopeePay, DANA</p>
@@ -568,7 +544,7 @@ function PembayaranContent() {
                     key={bank.id}
                     type="button"
                     onClick={() => setSelectedBank(bank)}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition cursor-pointer ${
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                       selectedBank.id === bank.id
                         ? 'border-sky-500 bg-sky-500/15 text-sky-300'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
@@ -587,7 +563,7 @@ function PembayaranContent() {
                     key={app.id}
                     type="button"
                     onClick={() => setSelectedWallet(app)}
-                    className={`rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-left transition ${
                       selectedWallet.id === app.id
                         ? 'border-sky-500 bg-sky-500/15 text-sky-300'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
@@ -604,40 +580,40 @@ function PembayaranContent() {
 
         {/* Total & Tombol Aksi */}
         <div className="border-t border-slate-800 pt-5">
-          <div className="space-y-1.5 text-xs text-slate-400 mb-3">
+          <div className="mb-3 space-y-1.5 text-xs text-slate-400">
             <div className="flex justify-between">
               <span>Subtotal Tiket ({booking.detailTiket.length} Penumpang)</span>
               <span className="font-mono text-slate-200">{formatRupiah(booking.totalBayar)}</span>
             </div>
             <div className="flex justify-between">
-              <span>Biaya Layanan Pembayaran</span>
+              <span>Biaya Layanan Midtrans Gateway</span>
               <span className="font-mono text-emerald-400">Gratis (Rp 0)</span>
             </div>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-slate-300">Total Tagihan</span>
-            <span className="text-2xl font-extrabold text-amber-400 font-mono">
+            <span className="font-mono text-2xl font-extrabold text-amber-400">
               {formatRupiah(booking.totalBayar)}
             </span>
           </div>
 
-          {booking.statusPembayaran === 'PENDING' && !isExpiredPending ? (
+          {booking.statusPembayaran === 'PENDING' && !isExpired ? (
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
                 disabled={processing}
                 onClick={handleOpenMidtransSnap}
-                className="min-h-[46px] flex-1 rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+                className="flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
               >
                 <span>Lanjut Bayar via {activeChannelLabel}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 disabled={processing}
                 onClick={() => setConfirmCancelOpen(true)}
-                className="min-h-[46px] rounded-xl border border-rose-500/40 bg-rose-500/10 px-5 py-3 text-sm font-bold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-60 cursor-pointer"
+                className="min-h-[46px] cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-5 py-3 text-sm font-bold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-60"
               >
                 Batalkan
               </button>
@@ -645,16 +621,16 @@ function PembayaranContent() {
           ) : booking.statusPembayaran === 'PAID' ? (
             <Link
               href={`/booking/${encodeURIComponent(booking.kodeBooking)}`}
-              className="mt-5 flex min-h-[46px] w-full items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 text-sm font-bold text-slate-950 transition"
+              className="mt-5 flex min-h-[46px] w-full items-center justify-center rounded-xl bg-emerald-500 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
             >
               Lihat E-Tiket &amp; QR Boarding Pass
             </Link>
           ) : (
             <Link
               href="/jadwal"
-              className="mt-5 flex min-h-[46px] w-full items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-sm font-bold text-white hover:bg-slate-700 transition"
+              className="mt-5 flex min-h-[46px] w-full items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-sm font-bold text-white transition hover:bg-slate-700"
             >
-              Cari Jadwal Lain
+              Cari Jadwal Baru
             </Link>
           )}
         </div>
@@ -662,9 +638,9 @@ function PembayaranContent() {
 
       {/* MODAL SIMULATOR MIDTRANS SNAP */}
       {isSnapOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-900 shadow-2xl">
-            <div className="bg-[#002855] px-5 py-4 text-white flex items-center justify-between">
+            <div className="flex items-center justify-between bg-[#002855] px-5 py-4 text-white">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-black tracking-wide">MIDTRANS</span>
@@ -672,7 +648,7 @@ function PembayaranContent() {
                     SIMULASI SNAP
                   </span>
                 </div>
-                <p className="text-[11px] text-sky-200 mt-0.5">
+                <p className="mt-0.5 text-[11px] text-sky-200">
                   PT RAILINK KAI {'\u2022'} Order #{booking.kodeBooking}
                 </p>
               </div>
@@ -680,25 +656,25 @@ function PembayaranContent() {
                 <button
                   type="button"
                   onClick={() => setIsSnapOpen(false)}
-                  className="rounded-lg p-1 text-sky-200 hover:bg-white/10 hover:text-white cursor-pointer"
+                  className="cursor-pointer rounded-lg p-1 text-sky-200 hover:bg-white/10 hover:text-white"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="h-5 w-5" />
                 </button>
               )}
             </div>
 
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3">
               <span className="text-xs font-semibold text-slate-500">Total Pembayaran</span>
-              <span className="text-lg font-black text-[#002855] font-mono">
+              <span className="font-mono text-lg font-black text-[#002855]">
                 {formatRupiah(booking.totalBayar)}
               </span>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="space-y-4 p-5">
               {snapStage === 'DETAIL' && (
                 <>
                   {category === 'QRIS' && (
-                    <div className="text-center space-y-3">
+                    <div className="space-y-3 text-center">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Scan QRIS Simulator
                       </p>
@@ -722,7 +698,7 @@ function PembayaranContent() {
                         </svg>
                       </div>
                       <p className="text-xs text-slate-500">
-                        Gunakan tombol di bawah untuk menyimulasikan pembayaran QRIS berhasil.
+                        Gunakan tombol simulasi di bawah untuk menyimulasikan pembayaran QRIS berhasil.
                       </p>
                     </div>
                   )}
@@ -735,32 +711,32 @@ function PembayaranContent() {
                           {selectedBank.badge}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                         <div>
-                          <p className="text-[10px] uppercase font-bold text-slate-400">
+                          <p className="text-[10px] font-bold uppercase text-slate-400">
                             Nomor Virtual Account
                           </p>
-                          <p className="text-base font-black font-mono tracking-wider text-slate-900">
+                          <p className="font-mono text-base font-black tracking-wider text-slate-900">
                             {vaNumber}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={handleCopyVa}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-1 cursor-pointer"
+                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
                         >
                           {copiedVa ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
                           ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                            <Copy className="h-3.5 w-3.5" />
                           )}
                           <span>{copiedVa ? 'Disalin' : 'Salin'}</span>
                         </button>
                       </div>
-                      <ol className="text-[11px] text-slate-500 space-y-1 list-decimal list-inside">
+                      <ol className="list-inside list-decimal space-y-1 text-[11px] text-slate-500">
                         <li>Buka m-Banking {selectedBank.badge} / ATM terdekat.</li>
                         <li>Pilih menu Transfer Virtual Account dan masukkan nomor di atas.</li>
-                        <li>Klik tombol di bawah untuk mengonfirmasi pelunasan otomatis.</li>
+                        <li>Klik tombol simulasi di bawah untuk memverifikasi pelunasan otomatis.</li>
                       </ol>
                     </div>
                   )}
@@ -771,18 +747,18 @@ function PembayaranContent() {
                         Pembayaran via {selectedWallet.name}
                       </p>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-500">
                           Nomor HP Terdaftar ({selectedWallet.name})
                         </label>
                         <input
                           type="tel"
                           value={ewalletPhone}
                           onChange={(e) => setEwalletPhone(e.target.value)}
-                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:border-[#002855] focus:outline-none"
+                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-sm font-bold text-slate-900 focus:border-[#002855] focus:outline-none"
                         />
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        Klik tombol konfirmasi di bawah untuk menyimulasikan otorisasi {selectedWallet.name}.
+                        Klik tombol konfirmasi di bawah untuk menyimulasikan otorisasi PIN {selectedWallet.name}.
                       </p>
                     </div>
                   )}
@@ -790,7 +766,7 @@ function PembayaranContent() {
                   <button
                     type="button"
                     onClick={handleSimulateMidtransSettlement}
-                    className="w-full rounded-xl bg-[#002855] hover:bg-[#003b7a] py-3 text-sm font-bold text-white shadow-md transition cursor-pointer"
+                    className="w-full cursor-pointer rounded-xl bg-[#002855] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#003b7a]"
                   >
                     Simulasikan Pembayaran Berhasil
                   </button>
@@ -798,8 +774,8 @@ function PembayaranContent() {
               )}
 
               {snapStage === 'PROCESSING' && (
-                <div className="py-10 text-center space-y-3">
-                  <Loader2 className="w-10 h-10 text-[#002855] animate-spin mx-auto" />
+                <div className="space-y-3 py-10 text-center">
+                  <Loader2 className="mx-auto h-10 w-10 animate-spin text-[#002855]" />
                   <p className="text-sm font-bold text-slate-900">
                     Memproses Settlement Midtrans...
                   </p>
@@ -810,18 +786,18 @@ function PembayaranContent() {
               )}
 
               {snapStage === 'SUCCESS' && (
-                <div className="py-4 text-center space-y-4">
+                <div className="space-y-4 py-4 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                    <CheckCircle2 className="w-8 h-8" />
+                    <CheckCircle2 className="h-8 w-8" />
                   </div>
                   <div>
                     <h3 className="text-lg font-black text-slate-900">Pembayaran Berhasil!</h3>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="mt-1 text-xs text-slate-500">
                       Status tiket {booking.kodeBooking} telah resmi LUNAS (PAID).
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs space-y-1.5">
+                  <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs">
                     <div className="flex justify-between">
                       <span className="text-slate-500">Ref Midtrans</span>
                       <span className="font-mono font-bold text-slate-800">{transactionRef}</span>
@@ -841,7 +817,7 @@ function PembayaranContent() {
                     onClick={() =>
                       router.push(`/booking/${encodeURIComponent(booking.kodeBooking)}`)
                     }
-                    className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 text-sm font-bold text-white transition cursor-pointer"
+                    className="w-full cursor-pointer rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-500"
                   >
                     Buka E-Tiket &amp; QR Boarding Pass
                   </button>
@@ -854,19 +830,18 @@ function PembayaranContent() {
 
       {/* MODAL KONFIRMASI BATAL PESANAN */}
       {confirmCancelOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center shadow-2xl">
             <h3 className="text-base font-black text-white">Batalkan Pemesanan?</h3>
             <p className="text-xs text-slate-400">
               Kursi yang Anda pilih pada kode{' '}
-              <strong className="text-white">{booking.kodeBooking}</strong> akan dilepas kembali
-              untuk penumpang lain.
+              <strong className="text-white">{booking.kodeBooking}</strong> akan dilepas kembali untuk penumpang lain.
             </p>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmCancelOpen(false)}
-                className="rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-bold text-slate-300 cursor-pointer"
+                className="cursor-pointer rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-700"
               >
                 Kembali
               </button>
@@ -874,7 +849,7 @@ function PembayaranContent() {
                 type="button"
                 disabled={processing}
                 onClick={handleCancelBooking}
-                className="rounded-xl bg-rose-600 hover:bg-rose-500 py-2.5 text-xs font-bold text-white cursor-pointer"
+                className="cursor-pointer rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white hover:bg-rose-500"
               >
                 {processing ? 'Membatalkan...' : 'Ya, Batalkan'}
               </button>

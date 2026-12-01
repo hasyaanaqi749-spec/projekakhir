@@ -20,8 +20,6 @@ import {
   Sparkles,
   Luggage,
   AlertCircle,
-  LogIn,
-  UserPlus,
 } from 'lucide-react';
 
 interface StasiunItem {
@@ -66,6 +64,7 @@ interface JadwalItem {
 
 interface SessionUser {
   id?: string;
+  userId?: string;
   nama: string;
   email: string;
   role: 'PENUMPANG' | 'PETUGAS' | 'ADMIN';
@@ -165,7 +164,7 @@ function HomeContent() {
   const [tanggal, setTanggal] = useState('');
   const [todayDate, setTodayDate] = useState('');
   const [tomorrowDate, setTomorrowDate] = useState('');
-  const [lusaDate, setLusaDate] = useState('');
+  const [dayAfterDate, setDayAfterDate] = useState('');
   const [nowMs, setNowMs] = useState<number>(0);
   const [jumlahPenumpang, setJumlahPenumpang] = useState(1);
   const [kodeBookingInput, setKodeBookingInput] = useState('');
@@ -182,12 +181,13 @@ function HomeContent() {
     const todayWib = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const tomorrowWib = tomorrow.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-    const lusa = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-    const lusaWib = lusa.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    const dayAfter = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const dayAfterWib = dayAfter.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
     setNowMs(now.getTime());
     setTodayDate(todayWib);
     setTomorrowDate(tomorrowWib);
-    setLusaDate(lusaWib);
+    setDayAfterDate(dayAfterWib);
     setTanggal(todayWib);
   }, []);
 
@@ -370,49 +370,49 @@ function HomeContent() {
 
   const userRole = user?.role;
   const quickGridColsClass =
-    !user || userRole === 'ADMIN'
+    userRole === 'ADMIN'
       ? 'lg:grid-cols-6'
       : userRole === 'PETUGAS'
         ? 'lg:grid-cols-5'
         : 'sm:grid-cols-4 lg:grid-cols-4';
 
   return (
-    <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-8 space-y-6">
-      {/* 1. KARTU MEMBER & TIKET AKTIF GAYA ACCESS BY KAI */}
-      <section className="rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 p-4 sm:p-6 shadow-xl">
-        {user ? (
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-5 sm:px-6 sm:py-8">
+      {/* 1. KARTU MEMBER ACCESS RAILINK (TAMPIL SAAT SUDAH LOGIN) */}
+      {user ? (
+        <section className="rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 p-4 shadow-xl sm:p-6">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-400">
-                  <Sparkles className="w-3 h-3" /> Access Railink Member
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-400">
+                  <Sparkles className="h-3 w-3" /> Access Railink Member
                 </span>
                 <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-bold text-slate-300">
                   {user.role}
                 </span>
               </div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-white">
+              <h2 className="text-lg font-extrabold text-white sm:text-xl">
                 Selamat Datang, {user.nama}
               </h2>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-1.5">
-                  <Award className="w-4 h-4 text-amber-400" />
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-1.5">
+                  <Award className="h-4 w-4 text-amber-400" />
                   <span>
-                    <strong className="text-amber-400 font-mono">
+                    <strong className="font-mono text-amber-400">
                       {railpoints.toLocaleString('id-ID')}
                     </strong>{' '}
                     Railpoin
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-1.5">
-                  <Ticket className="w-4 h-4 text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-1.5">
+                  <Ticket className="h-4 w-4 text-emerald-400" />
                   <span>
                     <strong className="text-white">{paidBookings.length}</strong> Tiket Lunas
                   </span>
                 </span>
                 {pendingBookings.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 text-amber-300">
-                    <Clock className="w-4 h-4 text-amber-400" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-amber-300">
+                    <Clock className="h-4 w-4 text-amber-400" />
                     <span>
                       <strong>{pendingBookings.length}</strong> Menunggu Bayar
                     </span>
@@ -423,34 +423,34 @@ function HomeContent() {
 
             <div className="w-full lg:w-auto lg:min-w-[340px]">
               {activePendingTicket ? (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase text-amber-400">
                       Menunggu Pembayaran {'\u2022'} {activePendingTicket.kodeBooking}
                     </p>
-                    <p className="text-sm font-bold text-white truncate">
+                    <p className="truncate text-sm font-bold text-white">
                       {activePendingTicket.jadwal.kereta.namaKereta} (
                       {activePendingTicket.jadwal.rute.stasiunAsal.kodeStasiun} {'\u2192'}{' '}
                       {activePendingTicket.jadwal.rute.stasiunTujuan.kodeStasiun})
                     </p>
-                    <p className="text-xs text-slate-300 font-mono">
+                    <p className="font-mono text-xs text-slate-300">
                       {formatRupiah(activePendingTicket.totalBayar)}
                     </p>
                   </div>
                   <Link
                     href={`/pembayaran?kode=${encodeURIComponent(activePendingTicket.kodeBooking)}`}
-                    className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition"
+                    className="shrink-0 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
                   >
                     Bayar
                   </Link>
                 </div>
               ) : activePaidTicket ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase text-emerald-400">
                       E-Tiket Aktif {'\u2022'} {activePaidTicket.kodeBooking}
                     </p>
-                    <p className="text-sm font-bold text-white truncate">
+                    <p className="truncate text-sm font-bold text-white">
                       {activePaidTicket.jadwal.kereta.namaKereta} (
                       {activePaidTicket.jadwal.rute.stasiunAsal.kodeStasiun} {'\u2192'}{' '}
                       {activePaidTicket.jadwal.rute.stasiunTujuan.kodeStasiun})
@@ -462,14 +462,14 @@ function HomeContent() {
                   </div>
                   <Link
                     href={`/booking/${activePaidTicket.kodeBooking}`}
-                    className="shrink-0 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition flex items-center gap-1"
+                    className="flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
                   >
-                    <QrCode className="w-3.5 h-3.5" />
+                    <QrCode className="h-3.5 w-3.5" />
                     <span>E-Tiket</span>
                   </Link>
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
                   <div>
                     <p className="text-xs font-bold text-white">Belum ada perjalanan aktif</p>
                     <p className="text-[11px] text-slate-400">
@@ -478,7 +478,7 @@ function HomeContent() {
                   </div>
                   <Link
                     href="/jadwal"
-                    className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition"
+                    className="shrink-0 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
                   >
                     Pesan Tiket
                   </Link>
@@ -486,36 +486,25 @@ function HomeContent() {
               )}
             </div>
           </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-400 mb-2">
-                <Sparkles className="w-3 h-3" /> Access Railink Portal
-              </span>
-              <h2 className="text-lg sm:text-xl font-extrabold text-white">
-                Pesan Tiket Kereta &amp; Boarding Lebih Praktis
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Masuk atau daftar akun penumpang untuk menyimpan riwayat e-tiket dan mengumpulkan Railpoin.
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <Link
-                href="/login"
-                className="rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-950 transition"
-              >
-                Masuk
-              </Link>
-              <Link
-                href="/register"
-                className="rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white transition"
-              >
-                Daftar Akun
-              </Link>
-            </div>
+        </section>
+      ) : (
+        <section className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/70 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-400 shrink-0">
+              <Sparkles className="h-3 w-3" /> Access Railink
+            </span>
+            <p className="text-slate-300">
+              Masuk akun Anda melalui tombol di kanan atas untuk menyimpan riwayat e-tiket &amp; Railpoin.
+            </p>
           </div>
-        )}
-      </section>
+          <Link
+            href="/tiket"
+            className="shrink-0 text-xs font-bold text-amber-400 transition hover:text-amber-300"
+          >
+            Cek E-Tiket Tanpa Login {'\u2192'}
+          </Link>
+        </section>
+      )}
 
       {/* 2. HERO & WIDGET PENCARIAN TIKET ALA ACCESS BY KAI */}
       <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 p-5 shadow-2xl sm:rounded-3xl sm:p-8">
@@ -528,43 +517,44 @@ function HomeContent() {
           </p>
         </div>
 
+        {/* Tab Layanan ala Access by KAI */}
         <div className="mt-6 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('ANTARKOTA')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
               activeTab === 'ANTARKOTA'
                 ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                : 'bg-slate-950/80 text-slate-300 border border-slate-800 hover:border-slate-700'
+                : 'border border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-700'
             }`}
           >
-            <Train className="w-4 h-4" />
+            <Train className="h-4 w-4" />
             <span>Kereta Antar Kota</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('CEK_KODE')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
               activeTab === 'CEK_KODE'
                 ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                : 'bg-slate-950/80 text-slate-300 border border-slate-800 hover:border-slate-700'
+                : 'border border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-700'
             }`}
           >
-            <QrCode className="w-4 h-4" />
+            <QrCode className="h-4 w-4" />
             <span>Cek E-Tiket / Kode Booking</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('STASIUN')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
               activeTab === 'STASIUN'
                 ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                : 'bg-slate-950/80 text-slate-300 border border-slate-800 hover:border-slate-700'
+                : 'border border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-700'
             }`}
           >
-            <MapPin className="w-4 h-4" />
+            <MapPin className="h-4 w-4" />
             <span>Info Stasiun ({stasiunList.length})</span>
           </button>
         </div>
@@ -572,7 +562,7 @@ function HomeContent() {
         {activeTab === 'ANTARKOTA' && (
           <form
             onSubmit={handleCariTiket}
-            className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5 space-y-4"
+            className="mt-4 space-y-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5"
           >
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_1fr_1fr_auto] lg:items-end">
               <div>
@@ -601,9 +591,9 @@ function HomeContent() {
                   type="button"
                   onClick={handleSwapStations}
                   title="Tukar Stasiun Asal & Tujuan"
-                  className="flex h-[44px] w-full lg:w-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800 hover:border-amber-500/50 transition cursor-pointer"
+                  className="flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 text-amber-400 transition hover:border-amber-500/50 hover:bg-slate-800 lg:w-[44px]"
                 >
-                  <ArrowLeftRight className="w-4 h-4" />
+                  <ArrowLeftRight className="h-4 w-4" />
                   <span className="text-xs font-bold lg:hidden">Tukar Stasiun</span>
                 </button>
               </div>
@@ -639,7 +629,7 @@ function HomeContent() {
                       <button
                         type="button"
                         onClick={() => setTanggal(todayDate)}
-                        className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                        className={`cursor-pointer rounded px-1.5 py-0.5 font-bold ${
                           tanggal === todayDate
                             ? 'bg-amber-500/20 text-amber-400'
                             : 'text-slate-400 hover:text-white'
@@ -652,7 +642,7 @@ function HomeContent() {
                       <button
                         type="button"
                         onClick={() => setTanggal(tomorrowDate)}
-                        className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                        className={`cursor-pointer rounded px-1.5 py-0.5 font-bold ${
                           tanggal === tomorrowDate
                             ? 'bg-amber-500/20 text-amber-400'
                             : 'text-slate-400 hover:text-white'
@@ -661,12 +651,12 @@ function HomeContent() {
                         Besok
                       </button>
                     )}
-                    {lusaDate && (
+                    {dayAfterDate && (
                       <button
                         type="button"
-                        onClick={() => setTanggal(lusaDate)}
-                        className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
-                          tanggal === lusaDate
+                        onClick={() => setTanggal(dayAfterDate)}
+                        className={`cursor-pointer rounded px-1.5 py-0.5 font-bold ${
+                          tanggal === dayAfterDate
                             ? 'bg-amber-500/20 text-amber-400'
                             : 'text-slate-400 hover:text-white'
                         }`}
@@ -689,11 +679,11 @@ function HomeContent() {
                   Penumpang
                 </label>
                 <div className="relative">
-                  <Users className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Users className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <select
                     value={jumlahPenumpang}
                     onChange={(e) => setJumlahPenumpang(Number(e.target.value))}
-                    className="min-h-[44px] w-full lg:w-36 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 text-sm text-white outline-none transition focus:border-amber-500"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-4 text-sm text-white outline-none transition focus:border-amber-500 lg:w-44"
                   >
                     <option value={1}>1 Penumpang</option>
                     <option value={2}>2 Penumpang</option>
@@ -704,15 +694,15 @@ function HomeContent() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-col justify-between gap-3 pt-1 sm:flex-row sm:items-center">
               <p className="text-xs text-slate-400">
                 Maksimal 4 kursi per transaksi pemesanan dengan pemilihan kursi langsung pada denah gerbong.
               </p>
               <button
                 type="submit"
-                className="min-h-[44px] w-full sm:w-auto rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 flex items-center justify-center gap-2 cursor-pointer"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 sm:w-auto"
               >
-                <Search className="w-4 h-4" />
+                <Search className="h-4 w-4" />
                 <span>Cari &amp; Pesan Tiket</span>
               </button>
             </div>
@@ -722,7 +712,7 @@ function HomeContent() {
         {activeTab === 'CEK_KODE' && (
           <form
             onSubmit={handleCekKodeBooking}
-            className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5 flex flex-col sm:flex-row gap-3 sm:items-end"
+            className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 sm:flex-row sm:items-end sm:p-5"
           >
             <div className="flex-1">
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -734,12 +724,12 @@ function HomeContent() {
                 placeholder="Contoh: RLK-I9RFW atau KAI-D58PB"
                 value={kodeBookingInput}
                 onChange={(e) => setKodeBookingInput(e.target.value.toUpperCase())}
-                className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 px-4 text-sm font-mono font-bold uppercase text-white placeholder-slate-500 outline-none focus:border-amber-500"
+                className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 px-4 font-mono text-sm font-bold uppercase text-white placeholder-slate-500 outline-none focus:border-amber-500"
               />
             </div>
             <button
               type="submit"
-              className="min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 transition cursor-pointer shrink-0"
+              className="min-h-[44px] shrink-0 cursor-pointer rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
             >
               Buka E-Tiket
             </button>
@@ -751,7 +741,7 @@ function HomeContent() {
             {stasiunList.length === 0 ? (
               <p className="text-xs text-slate-400">Memuat daftar stasiun operasional...</p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
                 {stasiunList.map((st) => (
                   <button
                     key={st.id}
@@ -760,15 +750,15 @@ function HomeContent() {
                       setAsalId(st.id);
                       setActiveTab('ANTARKOTA');
                     }}
-                    className="rounded-xl border border-slate-800 bg-slate-900 hover:border-amber-500/50 p-3 text-left transition cursor-pointer"
+                    className="cursor-pointer rounded-xl border border-slate-800 bg-slate-900 p-3 text-left transition hover:border-amber-500/50"
                   >
-                    <span className="inline-block font-mono text-[11px] font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                    <span className="inline-block rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-black text-amber-400">
                       {st.kodeStasiun}
                     </span>
-                    <p className="mt-1.5 text-xs font-bold text-white truncate">
+                    <p className="mt-1.5 truncate text-xs font-bold text-white">
                       {st.namaStasiun}
                     </p>
-                    <p className="text-[11px] text-slate-400 truncate">{st.kota}</p>
+                    <p className="truncate text-[11px] text-slate-400">{st.kota}</p>
                   </button>
                 ))}
               </div>
@@ -777,14 +767,14 @@ function HomeContent() {
         )}
       </section>
 
-      {/* 3. GRID LAYANAN CEPAT (DISESUAIKAN DENGAN ROLE PENGGUNA) */}
+      {/* 3. GRID LAYANAN CEPAT (SESUAI ROLE) */}
       <section className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${quickGridColsClass}`}>
         <Link
           href="/jadwal"
           className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
         >
           <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-            <Train className="w-5 h-5" />
+            <Train className="h-5 w-5" />
           </div>
           <p className="text-sm font-bold text-white">Antar Kota</p>
           <p className="mt-0.5 text-xs text-slate-400">Cari jadwal &amp; kursi</p>
@@ -796,7 +786,7 @@ function HomeContent() {
         >
           <div className="mb-2.5 flex items-center justify-between">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/15 text-blue-400">
-              <Ticket className="w-5 h-5" />
+              <Ticket className="h-5 w-5" />
             </div>
             {userBookings.length > 0 && (
               <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-slate-950">
@@ -813,7 +803,7 @@ function HomeContent() {
           className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
         >
           <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-            <QrCode className="w-5 h-5" />
+            <QrCode className="h-5 w-5" />
           </div>
           <p className="text-sm font-bold text-white">Cek E-Tiket</p>
           <p className="mt-0.5 text-xs text-slate-400">Cari kode booking</p>
@@ -828,37 +818,11 @@ function HomeContent() {
           className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
         >
           <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
-            <CreditCard className="w-5 h-5" />
+            <CreditCard className="h-5 w-5" />
           </div>
           <p className="text-sm font-bold text-white">Pembayaran</p>
           <p className="mt-0.5 text-xs text-slate-400">Konfirmasi lunas</p>
         </Link>
-
-        {!user && (
-          <>
-            <Link
-              href="/login"
-              className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
-            >
-              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-                <LogIn className="w-5 h-5" />
-              </div>
-              <p className="text-sm font-bold text-white">Masuk Akun</p>
-              <p className="mt-0.5 text-xs text-slate-400">Akses tiket Anda</p>
-            </Link>
-
-            <Link
-              href="/register"
-              className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-emerald-500/50 hover:bg-slate-900"
-            >
-              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                <UserPlus className="w-5 h-5" />
-              </div>
-              <p className="text-sm font-bold text-white">Daftar Akun</p>
-              <p className="mt-0.5 text-xs text-slate-400">Buat akun member</p>
-            </Link>
-          </>
-        )}
 
         {(userRole === 'PETUGAS' || userRole === 'ADMIN') && (
           <Link
@@ -866,7 +830,7 @@ function HomeContent() {
             className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-emerald-500/50 hover:bg-slate-900"
           >
             <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-              <ShieldCheck className="w-5 h-5" />
+              <ShieldCheck className="h-5 w-5" />
             </div>
             <p className="text-sm font-bold text-emerald-400">Gate Petugas</p>
             <p className="mt-0.5 text-xs text-slate-400">Validasi boarding</p>
@@ -879,7 +843,7 @@ function HomeContent() {
             className="group rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/50 hover:bg-slate-900"
           >
             <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-              <Calendar className="w-5 h-5" />
+              <Calendar className="h-5 w-5" />
             </div>
             <p className="text-sm font-bold text-amber-400">Portal Admin</p>
             <p className="mt-0.5 text-xs text-slate-400">Rute, jadwal &amp; tarif</p>
@@ -906,35 +870,35 @@ function HomeContent() {
               <Link
                 key={r.ruteId}
                 href={`/jadwal?asalId=${r.asal.id}&tujuanId=${r.tujuan.id}`}
-                className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/60 hover:bg-slate-900 flex flex-col justify-between gap-3"
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-amber-500/60 hover:bg-slate-900"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs font-mono font-bold text-amber-400">
+                  <div className="flex items-center justify-between font-mono text-xs font-bold text-amber-400">
                     <span>
                       {r.asal.kodeStasiun} {'\u2192'} {r.tujuan.kodeStasiun}
                     </span>
-                    <span className="text-slate-400 font-sans font-semibold">
+                    <span className="font-sans font-semibold text-slate-400">
                       {r.jumlahJadwal} Jadwal
                     </span>
                   </div>
                   <p className="mt-1.5 text-sm font-bold text-white">
                     {r.asal.namaStasiun} {'\u2013'} {r.tujuan.namaStasiun}
                   </p>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="mt-0.5 text-xs text-slate-400">
                     Jarak tempuh {r.jarakKm} km
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-slate-800 pt-2.5">
                   <div>
-                    <span className="block text-[10px] uppercase text-slate-500 font-bold">
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">
                       Mulai dari
                     </span>
                     <span className="text-sm font-extrabold text-emerald-400">
                       {r.hargaTermurah > 0 ? formatRupiah(r.hargaTermurah) : 'Cek Tarif'}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
               </Link>
             ))}
@@ -960,10 +924,10 @@ function HomeContent() {
                 key={kls}
                 type="button"
                 onClick={() => setFilterKelasBeranda(kls)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                   filterKelasBeranda === kls
                     ? 'bg-amber-500 text-slate-950'
-                    : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+                    : 'border border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
                 }`}
               >
                 {kls}
@@ -971,7 +935,7 @@ function HomeContent() {
             ))}
             <Link
               href="/jadwal"
-              className="ml-1 text-xs sm:text-sm font-semibold text-amber-400 transition hover:text-amber-300"
+              className="ml-1 text-xs font-semibold text-amber-400 transition hover:text-amber-300 sm:text-sm"
             >
               Semua Jadwal {'\u2192'}
             </Link>
@@ -988,13 +952,13 @@ function HomeContent() {
             ))}
           </div>
         ) : errorMsg ? (
-          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-center space-y-2">
-            <AlertCircle className="w-6 h-6 text-rose-400 mx-auto" />
+          <div className="space-y-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-center">
+            <AlertCircle className="mx-auto h-6 w-6 text-rose-400" />
             <p className="text-sm text-rose-300">{errorMsg}</p>
             <button
               type="button"
               onClick={() => fetchJadwal(tanggal)}
-              className="mt-2 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              className="mt-2 cursor-pointer rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white"
             >
               Muat Ulang
             </button>
@@ -1020,7 +984,7 @@ function HomeContent() {
                         <h3 className="text-base font-bold text-white sm:text-lg">
                           {item.kereta.namaKereta}
                         </h3>
-                        <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-400 font-mono">
+                        <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-400">
                           {item.kereta.kodeKereta}
                         </span>
                       </div>
@@ -1043,7 +1007,7 @@ function HomeContent() {
                         </p>
                       </div>
 
-                      <div className="text-center text-slate-500 font-bold">{'\u2192'}</div>
+                      <div className="text-center font-bold text-slate-500">{'\u2192'}</div>
 
                       <div className="min-w-0 text-right">
                         <p className="text-sm font-bold text-white sm:text-base">
@@ -1060,52 +1024,51 @@ function HomeContent() {
                   </div>
 
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {kelasList.map((k) => (
-                      <div
-                        key={k.kelas}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5"
-                      >
-                        <div>
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                            {k.kelas}
-                          </p>
-                          <p className="text-base font-extrabold text-amber-400">
-                            {formatRupiah(k.harga)}
-                          </p>
-                          <p
-                            className={`text-xs font-medium ${
-                              k.sisaKursi === 0
-                                ? 'text-rose-400'
-                                : k.sisaKursi <= 5
-                                  ? 'text-amber-400'
-                                  : 'text-emerald-400'
+                    {kelasList.map((k) => {
+                      const pesanHref = `/pesan?jadwalId=${item.id}&kelas=${k.kelas}${
+                        jumlahPenumpang > 1 ? `&penumpang=${jumlahPenumpang}` : ''
+                      }`;
+                      return (
+                        <div
+                          key={k.kelas}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5"
+                        >
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              {k.kelas}
+                            </p>
+                            <p className="text-base font-extrabold text-amber-400">
+                              {formatRupiah(k.harga)}
+                            </p>
+                            <p
+                              className={`text-xs font-medium ${
+                                k.sisaKursi > 5
+                                  ? 'text-emerald-400'
+                                  : k.sisaKursi > 0
+                                    ? 'text-amber-300'
+                                    : 'text-rose-400'
+                              }`}
+                            >
+                              {k.sisaKursi > 0
+                                ? `Tersedia ${k.sisaKursi} kursi${k.sisaKursi <= 5 ? ' \u2022 Hampir habis' : ''}`
+                                : 'Habis'}
+                            </p>
+                          </div>
+
+                          <Link
+                            href={k.sisaKursi > 0 ? pesanHref : '#'}
+                            aria-disabled={k.sisaKursi <= 0}
+                            className={`flex min-h-[40px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition ${
+                              k.sisaKursi > 0
+                                ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                                : 'pointer-events-none bg-slate-800 text-slate-500'
                             }`}
                           >
-                            {k.sisaKursi === 0
-                              ? 'Habis'
-                              : k.sisaKursi <= 5
-                                ? `Hampir habis (${k.sisaKursi} kursi)`
-                                : `Tersedia ${k.sisaKursi} kursi`}
-                          </p>
+                            {k.sisaKursi > 0 ? 'Pesan Tiket' : 'Penuh'}
+                          </Link>
                         </div>
-
-                        <Link
-                          href={
-                            k.sisaKursi > 0
-                              ? `/pesan?jadwalId=${item.id}&kelas=${k.kelas}`
-                              : '#'
-                          }
-                          aria-disabled={k.sisaKursi <= 0}
-                          className={`flex min-h-[40px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition ${
-                            k.sisaKursi > 0
-                              ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                              : 'pointer-events-none bg-slate-800 text-slate-500'
-                          }`}
-                        >
-                          {k.sisaKursi > 0 ? 'Pesan Tiket' : 'Penuh'}
-                        </Link>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -1116,37 +1079,37 @@ function HomeContent() {
 
       {/* 6. INFORMASI STANDAR LAYANAN KERETA API */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 flex items-start gap-3">
-          <div className="rounded-xl bg-amber-500/15 p-2.5 text-amber-400 shrink-0">
-            <QrCode className="w-5 h-5" />
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="shrink-0 rounded-xl bg-amber-500/15 p-2.5 text-amber-400">
+            <QrCode className="h-5 w-5" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white">E-Boarding Gate Digital</h3>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Siapkan kode booking e-tiket dan KTP/Paspor asli minimal 30 menit sebelum keberangkatan.
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 flex items-start gap-3">
-          <div className="rounded-xl bg-emerald-500/15 p-2.5 text-emerald-400 shrink-0">
-            <Clock className="w-5 h-5" />
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="shrink-0 rounded-xl bg-emerald-500/15 p-2.5 text-emerald-400">
+            <Clock className="h-5 w-5" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white">Kunci Kursi 15 Menit</h3>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Kursi terkunci otomatis untuk menghindari penjualan ganda dan dibatalkan bila melewati batas bayar.
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 flex items-start gap-3">
-          <div className="rounded-xl bg-blue-500/15 p-2.5 text-blue-400 shrink-0">
-            <Luggage className="w-5 h-5" />
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="shrink-0 rounded-xl bg-blue-500/15 p-2.5 text-blue-400">
+            <Luggage className="h-5 w-5" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white">Ketentuan Bagasi 20 kg</h3>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Setiap penumpang berhak membawa bagasi kabin tanpa biaya tambahan hingga maksimal 20 kg.
             </p>
           </div>
